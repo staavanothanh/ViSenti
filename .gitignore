@@ -1,0 +1,33 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments & secrets
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Raw & generated datasets (avoid pushing ~100MB+ raw files to Git)
+data/raw/
+data/cleaned_sentiment.csv
+*.parquet
+
+# Runtime logs
+models/drift_logs.jsonl
+*.log
+
+# Uncomment below if you prefer not to track the trained model binary (2.12 MB)
+# models/*.joblib
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

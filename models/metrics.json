@@ -1,0 +1,62 @@
+{
+  "mode": "calibrated_continuous",
+  "best_model": "LogisticRegression",
+  "mae": 0.16,
+  "rmse": 0.2332,
+  "r2": 0.6763,
+  "band_accuracy": 0.7763,
+  "weighted_f1": 0.7703,
+  "thresholds": {
+    "neutral_low": 0.4,
+    "neutral_high": 0.6
+  },
+  "comparison": {
+    "CalibratedLinearSVC": {
+      "mae": 0.1716,
+      "rmse": 0.2303,
+      "r2": 0.6842,
+      "band_accuracy": 0.7694,
+      "weighted_f1": 0.7513
+    },
+    "LogisticRegression": {
+      "mae": 0.16,
+      "rmse": 0.2332,
+      "r2": 0.6763,
+      "band_accuracy": 0.7763,
+      "weighted_f1": 0.7703
+    },
+    "SoftVotingEnsemble": {
+      "mae": 0.1657,
+      "rmse": 0.229,
+      "r2": 0.6877,
+      "band_accuracy": 0.7757,
+      "weighted_f1": 0.7626
+    }
+  },
+  "data_stats": {
+    "total_raw_files": 14,
+    "label_schemas": 3,
+    "sepidmnorozy_raw": 3069,
+    "anotherpolarbear_raw": 7786,
+    "viethq1906_raw": 1749,
+    "shopee_raw": 31460,
+    "shopee_skincare_raw": 275902,
+    "tgdd_multi_raw": 12243,
+    "uit_visfd_raw": 11122,
+    "restaurant_raw": 26170,
+    "dienmayxanh_raw": 24930,
+    "total_raw_rows": 394431,
+    "ecommerce_group_raw": 307362,
+    "electronics_group_raw": 56081,
+    "social_food_group_raw": 30988,
+    "total_before_clean": 143359,
+    "total_after_clean": 121128,
+    "positive_count": 64502,
+    "neutral_count": 22374,
+    "negative_count": 34252,
+    "curated_train_boost": 600
+  },
+  "model_size_mb": 2.12,
+  "train_samples": 97502,
+  "test_samples": 24226
+}

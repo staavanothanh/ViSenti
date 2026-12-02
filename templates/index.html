@@ -1,0 +1,1916 @@
+<!DOCTYPE html>
+<html lang="vi" data-type="software" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="page-type" content="software" />
+  <meta name="site-kind" content="software" />
+  <title>ViSenti — Phân tích sắc thái bình luận tiếng Việt</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='icons/icon.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='diagrams/diagram.css') }}" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('visenti-theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      /* Cool Grey & Cobalt — dealt by taste-skill for AI developer tools */
+      --bg: #eef0f3;
+      --surface: #e2e5ea;
+      --card: #ffffff;
+      --frag: #ffffff;
+      --ink: #0b0c0e;
+      --muted: #525866;
+      --accent: #1f2de6;
+      --accent-ink: #ffffff;
+      --hairline: rgba(11, 12, 14, 0.12);
+      --hairline-strong: rgba(11, 12, 14, 0.24);
+      --pos: #0c7a53;
+      --pos-soft: rgba(12, 122, 83, 0.1);
+      --neu: #b45309;
+      --neu-soft: rgba(180, 83, 9, 0.1);
+      --neg: #c81e42;
+      --neg-soft: rgba(200, 30, 66, 0.1);
+      --shadow-frame: 0 1px 2px rgba(11, 12, 14, 0.05), 0 18px 40px -20px rgba(11, 12, 14, 0.16);
+      --shadow-lift: 0 12px 24px -14px rgba(11, 12, 14, 0.14);
+
+      --font-sans: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+      --ease: cubic-bezier(.2, .8, .2, 1);
+      --ease-enter: cubic-bezier(.22, 1, .36, 1);
+      --r-lg: 16px;
+      --r-md: 12px;
+      --r-sm: 8px;
+      --nav-h: 72px;
+    }
+
+    html[data-theme="dark"] {
+      /* Obsidian & Electric Cyan — evening grade for tech */
+      --bg: #080a0f;
+      --surface: #11151f;
+      --card: #131824;
+      --frag: #1b2233;
+      --ink: #f4f6fa;
+      --muted: #9aa3b5;
+      --accent: #38bdf8;
+      --accent-ink: #04101a;
+      --hairline: rgba(244, 246, 250, 0.12);
+      --hairline-strong: rgba(244, 246, 250, 0.26);
+      --pos: #10b981;
+      --pos-soft: rgba(16, 185, 129, 0.14);
+      --neu: #f59e0b;
+      --neu-soft: rgba(245, 158, 11, 0.14);
+      --neg: #f43f5e;
+      --neg-soft: rgba(244, 63, 94, 0.14);
+      --shadow-frame: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 48px -22px rgba(0, 0, 0, 0.7);
+      --shadow-lift: 0 14px 28px -16px rgba(0, 0, 0, 0.65);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 180ms var(--ease), color 180ms var(--ease);
+    }
+
+    /* Skip link */
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 12px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      padding: 8px 14px;
+      border-radius: var(--r-sm);
+      font-weight: 500;
+      z-index: 100;
+    }
+    .skip-link:focus {
+      left: 24px;
+    }
+
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 32px;
+    }
+
+    /* Fixed opaque header with 1px hairline */
+    header.nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--nav-h);
+      background: var(--bg);
+      border-bottom: 1px solid var(--hairline);
+      z-index: 50;
+      transition: background-color 180ms var(--ease), border-color 180ms var(--ease);
+    }
+
+    .nav__inner {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand__mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--ink);
+      color: var(--bg);
+      display: inline-grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .nav__links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .nav__link {
+      position: relative;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 500;
+      padding: 6px 0;
+      transition: color 150ms var(--ease);
+    }
+
+    .nav__link::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 2px;
+      height: 1px;
+      background: var(--ink);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 150ms var(--ease);
+    }
+
+    .nav__link:hover {
+      color: var(--ink);
+    }
+
+    .nav__link:hover::after {
+      transform: scaleX(1);
+    }
+
+    .nav__actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Theme switcher (icon-only) */
+    .theme-toggle {
+      display: inline-grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--hairline);
+      background: var(--card);
+      color: var(--ink);
+      cursor: pointer;
+      transition: transform 150ms var(--ease), border-color 150ms var(--ease), background-color 150ms var(--ease);
+    }
+
+    .theme-toggle:hover {
+      border-color: var(--hairline-strong);
+      transform: translateY(-1px);
+    }
+
+    .theme-toggle:active {
+      transform: translateY(1px) scale(0.985);
+    }
+
+    .theme-toggle svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    /* Back to top floating button */
+    .back-to-top {
+      position: fixed;
+      right: 28px;
+      bottom: 28px;
+      width: 44px;
+      height: 44px;
+      display: inline-grid;
+      place-items: center;
+      border-radius: var(--r-md);
+      border: 1px solid var(--hairline);
+      background: var(--card);
+      color: var(--ink);
+      box-shadow: var(--shadow-frame);
+      cursor: pointer;
+      z-index: 45;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(10px);
+      transition: opacity 180ms var(--ease), visibility 180ms var(--ease), transform 180ms var(--ease), border-color 150ms var(--ease), background-color 150ms var(--ease);
+    }
+
+    .back-to-top.is-visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+
+    .back-to-top:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: translateY(-2px);
+    }
+
+    .back-to-top:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    .back-to-top svg {
+      width: 18px;
+      height: 18px;
+      transition: transform 150ms var(--ease);
+    }
+
+    .back-to-top:hover svg {
+      transform: translateY(-2px);
+    }
+
+    .icon-sun { display: none; }
+    .icon-moon { display: inline-block; }
+    html[data-theme="dark"] .icon-sun { display: inline-block; }
+    html[data-theme="dark"] .icon-moon { display: none; }
+
+    /* Buttons (taste-skill motion specs) */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 44px;
+      padding: 0 22px;
+      border-radius: var(--r-sm);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 150ms var(--ease), background-color 150ms var(--ease), border-color 150ms var(--ease), filter 150ms var(--ease);
+    }
+
+    .btn--primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .btn--primary:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }
+
+    .btn--primary:active {
+      transform: translateY(1px) scale(0.985);
+      transition-duration: 90ms;
+    }
+
+    .btn--secondary {
+      background: var(--card);
+      color: var(--ink);
+      border-color: var(--hairline);
+    }
+
+    .btn--secondary:hover {
+      border-color: var(--hairline-strong);
+      transform: translateY(-1px);
+    }
+
+    .btn--secondary:active {
+      transform: translateY(1px) scale(0.985);
+      transition-duration: 90ms;
+    }
+
+    .m-arrow {
+      width: 16px;
+      height: 16px;
+      transition: transform 150ms var(--ease);
+    }
+
+    .btn:hover .m-arrow {
+      transform: translateX(3px);
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Hero section */
+    main {
+      padding-top: var(--nav-h);
+    }
+
+    .hero {
+      padding: 64px 0 80px;
+    }
+
+    .hero__grid {
+      display: grid;
+      grid-template-columns: 0.95fr 1.05fr;
+      gap: 48px;
+      align-items: start;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-size: clamp(36px, 4vw, 52px);
+      font-weight: 600;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      margin-bottom: 20px;
+    }
+
+    .lead {
+      font-size: 17px;
+      line-height: 1.65;
+      color: var(--muted);
+      max-width: 50ch;
+      margin-bottom: 32px;
+    }
+
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .fact {
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      padding: 16px;
+      transition: transform 180ms var(--ease), border-color 180ms var(--ease);
+    }
+
+    .fact:hover {
+      transform: translateY(-2px);
+      border-color: var(--hairline-strong);
+    }
+
+    .fact__val {
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+
+    .fact__label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Real full-colour tool stack */
+    .stack-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .stack-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .tool-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px 6px 8px;
+      border-radius: var(--r-sm);
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .tool-chip img {
+      width: 20px;
+      height: 20px;
+      object-fit: contain;
+    }
+
+    /* On dark ground, invert black-ink logos like Flask & Pandas if needed */
+    html[data-theme="dark"] .tool-chip img.ic-ink {
+      filter: invert(1) brightness(1.1);
+    }
+
+    /* App Window Frame (Software UI) */
+    .app-frame {
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-frame);
+      overflow: hidden;
+    }
+
+    .app-frame__bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--hairline);
+      background: var(--surface);
+    }
+
+    .app-frame__title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .app-frame__title svg {
+      width: 16px;
+      height: 16px;
+      color: var(--muted);
+    }
+
+    .endpoint-tag {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
+      background: color-mix(in oklab, var(--accent) 8%, transparent);
+    }
+
+    .app-frame__body {
+      padding: 24px;
+    }
+
+    label.field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .composer {
+      background: var(--bg);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease), background-color 140ms var(--ease);
+      overflow: hidden;
+    }
+
+    .composer:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
+    }
+
+    .composer textarea {
+      display: block;
+      width: 100%;
+      min-height: 108px;
+      max-height: 240px;
+      padding: 16px 18px 12px;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.58;
+      resize: none;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--hairline-strong) transparent;
+    }
+
+    .composer textarea:focus {
+      outline: none;
+    }
+
+    .composer textarea::placeholder {
+      color: var(--muted);
+      opacity: 0.72;
+    }
+
+    .composer textarea::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .composer textarea::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .composer textarea::-webkit-scrollbar-thumb {
+      background: var(--hairline-strong);
+      border-radius: 999px;
+    }
+
+    .composer__footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 14px;
+      border-top: 1px solid var(--hairline);
+      background: color-mix(in oklab, var(--surface) 45%, var(--bg));
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .composer__hint kbd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--card);
+      color: var(--ink);
+    }
+
+    .composer__count {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .presets-header {
+      margin: 16px 0 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .preset-chip {
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      color: var(--ink);
+      padding: 7px 12px;
+      border-radius: var(--r-sm);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 150ms var(--ease), border-color 150ms var(--ease), background-color 150ms var(--ease);
+    }
+
+    .preset-chip:hover {
+      border-color: var(--hairline-strong);
+      transform: translateY(-1px);
+    }
+
+    .preset-chip.is-active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: color-mix(in oklab, var(--accent) 9%, transparent);
+    }
+
+    .form-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .form-actions .btn--primary {
+      flex: 1;
+    }
+
+    /* Result Output */
+    .result-panel {
+      margin-top: 20px;
+      padding: 18px 20px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--hairline);
+      background: var(--bg);
+    }
+
+    .result-panel.is-pos {
+      border-color: color-mix(in oklab, var(--pos) 42%, transparent);
+      background: var(--pos-soft);
+    }
+
+    .result-panel.is-neu {
+      border-color: color-mix(in oklab, var(--neu) 42%, transparent);
+      background: var(--neu-soft);
+    }
+
+    .result-panel.is-neg {
+      border-color: color-mix(in oklab, var(--neg) 42%, transparent);
+      background: var(--neg-soft);
+    }
+
+    .result-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .result-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .oov-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      color: var(--muted);
+    }
+
+    .oov-badge.is-warn {
+      border-color: color-mix(in oklab, var(--neg) 40%, transparent);
+      background: var(--neg-soft);
+      color: var(--neg);
+    }
+
+    .verdict {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .verdict.is-pos { color: var(--pos); }
+    .verdict.is-neu { color: var(--neu); }
+    .verdict.is-neg { color: var(--neg); }
+
+    .verdict svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    /* Continuous [0, 1] Spectrum Meter */
+    .spectrum-wrap {
+      position: relative;
+      padding: 6px 0 4px;
+      margin-bottom: 6px;
+    }
+
+    .spectrum-track {
+      position: relative;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      display: grid;
+      grid-template-columns: 40fr 20fr 40fr;
+      overflow: hidden;
+      border: 1px solid var(--hairline);
+    }
+
+    .zone-neg { background: color-mix(in oklab, var(--neg) 32%, transparent); border-right: 1px dashed var(--hairline-strong); }
+    .zone-neu { background: color-mix(in oklab, var(--neu) 28%, transparent); border-right: 1px dashed var(--hairline-strong); }
+    .zone-pos { background: color-mix(in oklab, var(--pos) 32%, transparent); }
+
+    .spectrum-pin {
+      position: absolute;
+      top: 50%;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--card);
+      border: 3px solid var(--ink);
+      transform: translate(-50%, -50%);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      transition: left 260ms var(--ease);
+      z-index: 2;
+    }
+
+    .spectrum-pin.is-pos { border-color: var(--pos); }
+    .spectrum-pin.is-neu { border-color: var(--neu); }
+    .spectrum-pin.is-neg { border-color: var(--neg); }
+
+    .confidence {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      color: var(--ink);
+    }
+
+    .bar-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      overflow: hidden;
+      display: flex;
+      margin-bottom: 8px;
+    }
+
+    .bar-pos { background: var(--pos); transition: width 300ms var(--ease); }
+    .bar-neg { background: var(--neg); transition: width 300ms var(--ease); }
+
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+
+    .norm-line {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--hairline);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      word-break: break-word;
+    }
+
+    .error-banner {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: var(--r-sm);
+      border: 1px solid color-mix(in oklab, var(--neg) 40%, transparent);
+      background: var(--neg-soft);
+      color: var(--neg);
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    /* Section 2: Architecture Diagram & Benchmark */
+    .section {
+      padding: 88px 0;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .section__head {
+      max-width: 68ch;
+      margin-bottom: 40px;
+    }
+
+    .section h2 {
+      font-size: clamp(28px, 3vw, 38px);
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      margin-bottom: 12px;
+    }
+
+    .section h2 .muted {
+      color: var(--muted);
+    }
+
+    .diagram-panel {
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-lg);
+      padding: 16px;
+      box-shadow: var(--shadow-frame);
+      margin-bottom: 32px;
+    }
+
+    .diagram-panel .panel {
+      position: relative;
+      height: 300px;
+      min-height: 300px;
+      border-radius: var(--r-md);
+      overflow: hidden;
+    }
+
+    /* Diagram-design Process Workflow (SVG) */
+    .workflow-shell {
+      position: relative;
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      overflow: hidden;
+    }
+
+    .workflow-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .workflow-svg {
+      display: block;
+      width: 100%;
+      min-width: 960px;
+      height: auto;
+    }
+
+    .wf-lane-tint { fill: color-mix(in oklab, var(--ink) 2.5%, transparent); }
+    .wf-rule { stroke: var(--hairline); stroke-width: 1; }
+    .wf-rule-col { stroke: var(--hairline-strong); stroke-width: 1; }
+    .wf-step-num { font-family: var(--font-mono); font-size: 9px; font-weight: 500; fill: var(--ink); }
+    .wf-step-num--focal { fill: var(--accent); font-weight: 600; }
+    .wf-step-lbl { font-family: var(--font-mono); font-size: 8.5px; font-weight: 500; letter-spacing: 0.1em; fill: var(--muted); }
+    .wf-step-lbl--focal { fill: var(--accent); font-weight: 600; }
+    .wf-lane-lbl { font-family: var(--font-mono); font-size: 9px; font-weight: 500; letter-spacing: 0.08em; fill: var(--muted); }
+    .wf-node-mask { fill: var(--card); }
+    .wf-node-box { fill: var(--card); stroke: var(--hairline-strong); stroke-width: 1; transition: stroke 220ms var(--ease); }
+    .wf-node-box--focal { fill: color-mix(in oklab, var(--accent) 5%, var(--card)); stroke: var(--accent); stroke-width: 1.5; }
+    .wf-role-bg { fill: var(--surface); }
+    .wf-role-bg--focal { fill: color-mix(in oklab, var(--accent) 16%, transparent); }
+    .wf-role-txt { font-family: var(--font-mono); font-size: 7px; font-weight: 600; fill: var(--muted); }
+    .wf-role-txt--focal { fill: var(--accent); }
+    .wf-title { font-family: var(--font-sans); font-size: 11px; font-weight: 600; fill: var(--ink); }
+    .wf-sub { font-family: var(--font-mono); font-size: 8px; fill: var(--muted); }
+    .wf-tool { font-family: var(--font-mono); font-size: 7.5px; fill: var(--muted); opacity: 0.85; }
+    .wf-chip-bg { fill: var(--surface); stroke: var(--hairline); stroke-width: 0.8; }
+    .wf-chip-txt { font-family: var(--font-mono); font-size: 7px; font-weight: 500; fill: var(--muted); }
+    .wf-arrow { fill: none; stroke: var(--muted); stroke-width: 1.25; }
+    .wf-arrow--focal { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+    .wf-legend-txt { font-family: var(--font-mono); font-size: 8.5px; fill: var(--muted); }
+
+    /* Workflow flow animation (4.5s loop) */
+    @keyframes wfPulseTravel {
+      0%, 10% { stroke-dashoffset: 1.35; opacity: 0; }
+      20% { opacity: 1; }
+      75% { opacity: 0.9; }
+      90%, 100% { stroke-dashoffset: -0.35; opacity: 0; }
+    }
+
+    @keyframes wfTokenTravel {
+      0% { offset-distance: 0%; opacity: 0; }
+      6% { opacity: 1; }
+      90% { opacity: 1; }
+      100% { offset-distance: 100%; opacity: 0; }
+    }
+
+    .wf-flow-pulse {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-dasharray: 0.35 1.35;
+      stroke-dashoffset: 1.35;
+      animation: wfPulseTravel 4.5s linear infinite;
+    }
+    .wf-pulse-1 { animation-delay: 0s; }
+    .wf-pulse-2 { animation-delay: 0.65s; }
+    .wf-pulse-3 { animation-delay: 1.3s; }
+    .wf-pulse-4 { animation-delay: 1.95s; }
+    .wf-pulse-5 { animation-delay: 2.6s; }
+    .wf-pulse-6 { animation-delay: 3.25s; }
+
+    .wf-flow-dot {
+      fill: var(--accent);
+      offset-path: path("M 206,86 H 470 Q 478,86 478,94 V 170 H 742 Q 750,170 750,178 V 254 H 878 Q 886,254 886,262 V 338 H 1014 Q 1022,338 1022,330 V 254");
+      animation: wfTokenTravel 4.5s linear infinite;
+    }
+
+    .workflow-shell.is-paused .wf-flow-pulse,
+    .workflow-shell.is-paused .wf-flow-dot {
+      animation-play-state: paused;
+    }
+
+    .wf-pause {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid var(--hairline);
+      background: var(--card);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      z-index: 4;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      transition: transform 150ms var(--ease), border-color 150ms var(--ease);
+    }
+
+    .wf-pause:hover {
+      border-color: var(--hairline-strong);
+      transform: scale(1.06);
+    }
+
+    .wf-pause svg {
+      width: 12px;
+      height: 12px;
+      fill: currentColor;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .wf-flow-pulse, .wf-flow-dot, .wf-pause {
+        display: none !important;
+      }
+    }
+
+    @media (max-width: 639px) {
+      .diagram-panel .panel {
+        height: auto;
+        min-height: 340px;
+      }
+    }
+
+    /* 3-column system grid */
+    .cards-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      margin-bottom: 40px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      padding: 24px;
+      transition: transform 180ms var(--ease), border-color 180ms var(--ease), box-shadow 180ms var(--ease);
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: var(--hairline-strong);
+      box-shadow: var(--shadow-lift);
+    }
+
+    .card__icon {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--hairline);
+      background: var(--surface);
+      display: grid;
+      place-items: center;
+      margin-bottom: 16px;
+      color: var(--ink);
+    }
+
+    .card__icon svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .card h3 {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      margin-bottom: 8px;
+    }
+
+    .card p {
+      font-size: 15px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    /* Benchmark Table */
+    .table-card {
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      overflow: hidden;
+    }
+
+    .table-card__head {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--hairline);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .table-card__head h3 {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .table-card__meta {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--hairline);
+      font-size: 15px;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    th {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: var(--surface);
+    }
+
+    td.num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tag-selected {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--pos-soft);
+      color: var(--pos);
+      font-weight: 500;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--hairline);
+      padding: 32px 0 44px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .footer__inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    /* Hero staggered entrance (runs once on load) */
+    @keyframes enterUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    [data-enter] .stagger {
+      animation: enterUp 520ms var(--ease-enter) both;
+    }
+    [data-enter] .stagger:nth-child(1) { animation-delay: 40ms; }
+    [data-enter] .stagger:nth-child(2) { animation-delay: 100ms; }
+    [data-enter] .stagger:nth-child(3) { animation-delay: 160ms; }
+    [data-enter] .stagger:nth-child(4) { animation-delay: 220ms; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+
+    @media (max-width: 960px) {
+      .hero__grid, .cards-3, .facts {
+        grid-template-columns: 1fr;
+      }
+      .nav__links { display: none; }
+      .wrap { padding: 0 20px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav__inner">
+      <a class="skip-link" href="#top">Chuyển tới nội dung chính</a>
+      <a class="brand" href="#top">
+        <span class="brand__mark">VS</span>
+        <span>ViSenti</span>
+      </a>
+
+      <nav class="nav__links" aria-label="Điều hướng chính">
+        <a class="nav__link" href="#demo">Thử nghiệm</a>
+        <a class="nav__link" href="#architecture">Kiến trúc</a>
+        <a class="nav__link" href="#workflow">Quy trình</a>
+        <a class="nav__link" href="#benchmark">Đánh giá</a>
+      </nav>
+
+      <div class="nav__actions">
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="Chuyển sang giao diện tối" title="Chuyển sang giao diện tối" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero" id="demo" data-enter>
+      <div class="wrap hero__grid">
+        <div>
+          <p class="eyebrow stagger">Session 9 • Model Deployment &amp; Maintenance</p>
+          <h1 class="stagger">Phân tích sắc thái bình luận tiếng Việt</h1>
+          <p class="lead stagger">
+            Mô hình học máy huấn luyện trên {{ metrics.get('data_stats', {}).get('total_raw_files', 14) }} tệp dữ liệu đa ngành hàng, xử lý teencode, chêm từ tiếng Anh và nói ngược, đóng gói bằng Joblib và phục vụ qua Flask API.
+          </p>
+
+          <div class="facts stagger">
+            <div class="fact">
+              <div class="fact__val">{{ "%.1f"|format(metrics.get('band_accuracy', 0) * 100) }}%</div>
+              <div class="fact__label">Band accuracy (3 vùng)</div>
+            </div>
+            <div class="fact">
+              <div class="fact__val">{{ "{:,}".format(metrics.get('data_stats', {}).get('total_after_clean', 0)) }}</div>
+              <div class="fact__label">Mẫu đã làm sạch</div>
+            </div>
+            <div class="fact">
+              <div class="fact__val">{{ metrics.get('model_size_mb', 0) }} MB</div>
+              <div class="fact__label">Tệp Joblib</div>
+            </div>
+          </div>
+
+          <div class="stagger">
+            <div class="stack-label">Công nghệ sử dụng trong hệ thống</div>
+            <div class="stack-row">
+              <span class="tool-chip">
+                <img src="{{ url_for('static', filename='icons/python.svg') }}" alt="Python" />
+                Python
+              </span>
+              <span class="tool-chip">
+                <img class="ic-ink" src="{{ url_for('static', filename='icons/pandas.svg') }}" alt="pandas" />
+                pandas
+              </span>
+              <span class="tool-chip">
+                <img src="{{ url_for('static', filename='icons/scikitlearn.svg') }}" alt="scikit-learn" />
+                scikit-learn
+              </span>
+              <span class="tool-chip">
+                <img class="ic-ink" src="{{ url_for('static', filename='icons/flask.svg') }}" alt="Flask" />
+                Flask
+              </span>
+              <span class="tool-chip">
+                <img src="{{ url_for('static', filename='icons/hugging-face.svg') }}" alt="Hugging Face" />
+                Hugging Face
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="app-frame">
+          <div class="app-frame__bar">
+            <div class="app-frame__title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 19h8M4 17l6-6-6-6"/>
+              </svg>
+              <span>Kiểm thử mô hình trực tiếp</span>
+            </div>
+            <span class="endpoint-tag">POST /predict</span>
+          </div>
+
+          <div class="app-frame__body">
+            <form method="POST" action="/" id="predictForm">
+              <label class="field-label" for="commentInput">Nội dung bình luận tiếng Việt</label>
+              <div class="composer">
+                <textarea
+                  name="comment"
+                  id="commentInput"
+                  maxlength="{{ max_comment_length | default(1000) }}"
+                  placeholder="Nhập bình luận tiếng Việt, teencode hoặc câu có chêm tiếng Anh..."
+                  required
+                >{{ comment_text }}</textarea>
+                <div class="composer__footer">
+                  <span class="composer__hint">Nhấn <kbd>Enter</kbd> để phân tích</span>
+                  <span class="composer__count" id="charCount">0 / {{ max_comment_length | default(1000) }} ký tự</span>
+                </div>
+              </div>
+
+              <div class="presets-header">Mẫu kiểm thử nhanh</div>
+              <div class="presets">
+                <button type="button" class="preset-chip" data-text="Sản phẩm xài rất mượt, pin trâu, đáng tiền">Khen tự nhiên</button>
+                <button type="button" class="preset-chip" data-text="Giao hàng quá chậm, đóng gói sơ sài, rất thất vọng">Chê trực tiếp</button>
+                <button type="button" class="preset-chip" data-text="Ship nhanh nhưng quality hơi fail, không đáng tiền">Code-mixing</button>
+                <button type="button" class="preset-chip" data-text="Đẹp xuất sắc luôn á, mặc đúng 1 lần rách luôn">Khen mà chê</button>
+                <button type="button" class="preset-chip" data-text="Xấu điên đảo, lỡ tay mua hẳn 3 cái rồi">Chê mà khen</button>
+                <button type="button" class="preset-chip" data-text="Sản phẩm bình thường, giao hàng đúng hẹn, tạm ổn trong tầm giá">Trung lập</button>
+                <button type="button" class="preset-chip" data-text="sp okie lắm nha, nv rep tin nhắn nhanh, ko có j chê">Teencode</button>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn--primary" id="submitBtn">
+                  <span>Phân tích cảm xúc</span>
+                  <svg class="m-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14m-7-7 7 7-7 7"/>
+                  </svg>
+                </button>
+                <button type="button" class="btn btn--secondary" id="clearBtn" aria-label="Xóa nội dung">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+                  </svg>
+                  <span>Xóa</span>
+                </button>
+              </div>
+            </form>
+
+            <div id="resultContainer" aria-live="polite">
+              {% if error %}
+                <div class="error-banner">{{ error }}</div>
+              {% endif %}
+
+              {% if result %}
+                <div class="result-panel is-{{ result.zone }}">
+                  <div class="result-head">
+                    <div class="verdict is-{{ result.zone }}">
+                      {% if result.zone == 'pos' %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                        <span>Positive • Tích cực</span>
+                      {% elif result.zone == 'neu' %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>
+                        <span>Neutral • Trung lập</span>
+                      {% else %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                        <span>Negative • Tiêu cực</span>
+                      {% endif %}
+                    </div>
+                    <div class="result-badges">
+                      {% if result.drift_signal %}
+                        <span class="oov-badge {{ 'is-warn' if result.drift_signal.oov_rate > 35 else '' }}" title="Tỷ lệ từ lạ ngoài từ điển huấn luyện (Data Drift)">OOV: {{ result.drift_signal.oov_rate }}%</span>
+                      {% endif %}
+                      <span class="confidence">Score: {{ "%.2f"|format(result.score) }} / 1.00</span>
+                    </div>
+                  </div>
+                  <div class="spectrum-wrap">
+                    <div class="spectrum-track">
+                      <div class="zone-neg"></div>
+                      <div class="zone-neu"></div>
+                      <div class="zone-pos"></div>
+                    </div>
+                    <div class="spectrum-pin is-{{ result.zone }}" data-pin-pos="{{ result.score_pct }}"></div>
+                  </div>
+                  <div class="bar-meta">
+                    <span>0.00 • Tiêu cực</span>
+                    <span>0.40 – 0.60 • Trung lập</span>
+                    <span>1.00 • Tích cực</span>
+                  </div>
+                  <div class="norm-line">Chuẩn hóa: {{ result.cleaned_text }}</div>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="wrap">
+        <div class="section__head">
+          <h2>Kiến trúc triển khai mô hình. <span class="muted">Từ dữ liệu thô tới Web API.</span></h2>
+          <p class="lead">Hợp nhất {{ metrics.get('data_stats', {}).get('total_raw_files', 14) }} tệp dữ liệu đa ngành hàng (Shopee, Sắc đẹp, Điện máy, Nhà hàng, Mạng xã hội), tiền xử lý thống nhất, đóng gói Joblib và nạp trên Flask.</p>
+        </div>
+
+        <div class="diagram-panel">
+          <div class="panel">
+            <div class="dg" id="archDiagram" data-icon-base="{{ url_for('static', filename='icons') }}" role="img" aria-label="Sơ đồ luồng dữ liệu từ 3 bộ dữ liệu tiếng Việt qua Joblib Pipeline đến Flask Web UI, REST API và Monitoring"></div>
+          </div>
+        </div>
+
+        <div class="cards-3">
+          <article class="card">
+            <div class="card__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>
+              </svg>
+            </div>
+            <h3>Làm sạch &amp; Chuẩn hóa</h3>
+            <h3>Làm sạch &amp; Chuẩn hóa</h3>
+            <p>Quy đổi {{ metrics.get('data_stats', {}).get('label_schemas', 3) }} kiểu nhãn nguồn về thang điểm liên tục <code>[0, 1]</code> (kèm <code>sample_weight</code> chống nhiễu 1–5 sao) tại <code>src/preprocessing.py</code>.</p>
+          </article>
+
+          <article class="card">
+            <div class="card__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>
+              </svg>
+            </div>
+            <h3>FeatureUnion &amp; Joblib</h3>
+            <p>Kết hợp Word N-gram (1–3), Char N-gram (3–5) và gắn kết phủ định tiếng Việt cùng <strong>{{ metrics.get('best_model', 'Classifier') }}</strong>, nén thành tệp <code>sentiment_model.joblib</code> ({{ metrics.get('model_size_mb', 0) }} MB).</p>
+          </article>
+
+          <article class="card">
+            <div class="card__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="16" height="16" x="4" y="4" rx="2"/><rect width="8" height="8" x="8" y="8" rx="1"/><path d="M12 20v2m0-20v2m5 16v2m0-20v2M2 12h2m-2 5h2M2 7h2m16 5h2m-2 5h2M20 7h2M7 20v2M7 2v2"/>
+              </svg>
+            </div>
+            <h3>Flask API &amp; Data Drift</h3>
+            <p>Nạp Pipeline bằng <code>joblib.load()</code> khi khởi động, phục vụ <code>/predict</code> và tự động giám sát tỷ lệ từ lạ (OOV) lẫn độ tin cậy tại <code>GET /drift</code>.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="workflow">
+      <div class="wrap">
+        <div class="section__head">
+          <h2>Toàn bộ quy trình vận hành. <span class="muted">Từ huấn luyện đến suy luận trực tiếp.</span></h2>
+          <p class="lead">Sơ đồ tiến trình 7 bước phân tách rõ vai trò giữa xử lý dữ liệu, huấn luyện mô hình, đóng gói Joblib và phục vụ người dùng qua Flask.</p>
+        </div>
+
+        <div class="workflow-shell" id="workflowShell">
+          <div class="workflow-wrap">
+            <svg class="workflow-svg" viewBox="0 0 1112 444" role="img" aria-labelledby="visenti-workflow-title visenti-workflow-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="visenti-workflow-title">Quy trình End-to-End của Demo ViSenti</title>
+            <desc id="visenti-workflow-desc">Quy trình 7 bước qua 4 nhóm thành phần: Data &amp; Prep nạp và làm sạch 3 tập dữ liệu, Training huấn luyện và đóng gói tệp Joblib, Flask Server mở API và Web UI, Browser UI gửi bình luận và nhận kết quả dự đoán.</desc>
+            <defs>
+              <marker id="wf-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="var(--muted)" />
+              </marker>
+              <marker id="wf-arrow-focal" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="var(--accent)" />
+              </marker>
+            </defs>
+
+            <!-- Background & Swimlane Tints -->
+            <rect width="1112" height="444" fill="var(--card)" />
+            <rect x="136" y="44" width="976" height="84" class="wf-lane-tint" />
+            <rect x="136" y="212" width="976" height="84" class="wf-lane-tint" />
+
+            <!-- Grid hairlines -->
+            <line x1="0" y1="44" x2="1112" y2="44" class="wf-rule" />
+            <line x1="0" y1="128" x2="1112" y2="128" class="wf-rule" />
+            <line x1="0" y1="212" x2="1112" y2="212" class="wf-rule" />
+            <line x1="0" y1="296" x2="1112" y2="296" class="wf-rule" />
+            <line x1="0" y1="380" x2="1112" y2="380" class="wf-rule" />
+            <line x1="136" y1="44" x2="136" y2="380" class="wf-rule-col" />
+
+            <!-- Step Headers (1..7) -->
+            <g>
+              <rect x="197" y="8" width="18" height="16" rx="8" fill="var(--surface)" />
+              <text x="206" y="19" text-anchor="middle" class="wf-step-num">1</text>
+              <text x="206" y="36" text-anchor="middle" class="wf-step-lbl">INGEST</text>
+
+              <rect x="333" y="8" width="18" height="16" rx="8" fill="var(--surface)" />
+              <text x="342" y="19" text-anchor="middle" class="wf-step-num">2</text>
+              <text x="342" y="36" text-anchor="middle" class="wf-step-lbl">CLEAN</text>
+
+              <rect x="469" y="8" width="18" height="16" rx="8" fill="var(--surface)" />
+              <text x="478" y="19" text-anchor="middle" class="wf-step-num">3</text>
+              <text x="478" y="36" text-anchor="middle" class="wf-step-lbl">TRAIN</text>
+
+              <rect x="605" y="8" width="18" height="16" rx="8" fill="color-mix(in oklab, var(--accent) 18%, transparent)" />
+              <text x="614" y="19" text-anchor="middle" class="wf-step-num wf-step-num--focal">4</text>
+              <text x="614" y="36" text-anchor="middle" class="wf-step-lbl wf-step-lbl--focal">SERIALIZE</text>
+
+              <rect x="741" y="8" width="18" height="16" rx="8" fill="var(--surface)" />
+              <text x="750" y="19" text-anchor="middle" class="wf-step-num">5</text>
+              <text x="750" y="36" text-anchor="middle" class="wf-step-lbl">BOOT</text>
+
+              <rect x="877" y="8" width="18" height="16" rx="8" fill="var(--surface)" />
+              <text x="886" y="19" text-anchor="middle" class="wf-step-num">6</text>
+              <text x="886" y="36" text-anchor="middle" class="wf-step-lbl">INPUT</text>
+
+              <rect x="1013" y="8" width="18" height="16" rx="8" fill="var(--surface)" />
+              <text x="1022" y="19" text-anchor="middle" class="wf-step-num">7</text>
+              <text x="1022" y="36" text-anchor="middle" class="wf-step-lbl">PREDICT</text>
+            </g>
+
+            <!-- Swimlane Labels -->
+            <text x="68" y="82" text-anchor="middle" class="wf-lane-lbl">DATA &amp;</text>
+            <text x="68" y="94" text-anchor="middle" class="wf-lane-lbl">PREPROCESS</text>
+
+            <text x="68" y="166" text-anchor="middle" class="wf-lane-lbl">MODEL</text>
+            <text x="68" y="178" text-anchor="middle" class="wf-lane-lbl">TRAINING</text>
+
+            <text x="68" y="250" text-anchor="middle" class="wf-lane-lbl">FLASK</text>
+            <text x="68" y="262" text-anchor="middle" class="wf-lane-lbl">SERVER</text>
+
+            <text x="68" y="334" text-anchor="middle" class="wf-lane-lbl">BROWSER</text>
+            <text x="68" y="346" text-anchor="middle" class="wf-lane-lbl">CLIENT</text>
+
+            <!-- Connectors (drawn BEFORE boxes; orthogonal rounded elbows r=8) -->
+            <g>
+              <!-- 1 -> 2 (same lane DAT) -->
+              <line x1="264" y1="86" x2="284" y2="86" class="wf-arrow" marker-end="url(#wf-arrow)" />
+              <!-- 2 (DAT) -> 3 (ML) downward elbow -->
+              <path d="M 400,86 H 470 Q 478,86 478,94 V 136" class="wf-arrow" marker-end="url(#wf-arrow)" />
+              <!-- 3 -> 4 (same lane ML, focal-in) -->
+              <line x1="536" y1="170" x2="556" y2="170" class="wf-arrow--focal" marker-end="url(#wf-arrow-focal)" />
+              <!-- 4 (ML focal) -> 5 (API) downward elbow (focal-out) -->
+              <path d="M 672,170 H 742 Q 750,170 750,178 V 220" class="wf-arrow--focal" marker-end="url(#wf-arrow-focal)" />
+              <!-- 5 (API) -> 6 (USR) downward elbow -->
+              <path d="M 808,254 H 878 Q 886,254 886,262 V 304" class="wf-arrow" marker-end="url(#wf-arrow)" />
+              <!-- 6 (USR) -> 7 (API) upward elbow -->
+              <path d="M 944,338 H 1014 Q 1022,338 1022,330 V 288" class="wf-arrow" marker-end="url(#wf-arrow)" />
+            </g>
+
+            <!-- Decorative flow pulses & token (drawn BEFORE boxes so node masks hide transit cleanly) -->
+            <g aria-hidden="true">
+              <path d="M 264,86 H 284" pathLength="1" class="wf-flow-pulse wf-pulse-1" />
+              <path d="M 400,86 H 470 Q 478,86 478,94 V 136" pathLength="1" class="wf-flow-pulse wf-pulse-2" />
+              <path d="M 536,170 H 556" pathLength="1" class="wf-flow-pulse wf-pulse-3" />
+              <path d="M 672,170 H 742 Q 750,170 750,178 V 220" pathLength="1" class="wf-flow-pulse wf-pulse-4" />
+              <path d="M 808,254 H 878 Q 886,254 886,262 V 304" pathLength="1" class="wf-flow-pulse wf-pulse-5" />
+              <path d="M 944,338 H 1014 Q 1022,338 1022,330 V 288" pathLength="1" class="wf-flow-pulse wf-pulse-6" />
+              <circle r="3.5" class="wf-flow-dot" />
+            </g>
+
+            <!-- Nodes (drawn AFTER connectors, each with opaque mask + 6px border radius) -->
+            <!-- Step 1: INGEST (DAT) -->
+            <g>
+              <rect x="148" y="52" width="116" height="68" rx="6" class="wf-node-mask" />
+              <rect x="148" y="52" width="116" height="68" rx="6" class="wf-node-box" />
+              <rect x="152" y="56" width="22" height="11" rx="2" class="wf-role-bg" />
+              <text x="163" y="64" text-anchor="middle" class="wf-role-txt">DAT</text>
+              <text x="206" y="79" text-anchor="middle" class="wf-title">Đọc {{ metrics.get('data_stats', {}).get('total_raw_files', 14) }} file data</text>
+              <text x="206" y="93" text-anchor="middle" class="wf-sub">{{ "{:,}".format(metrics.get('data_stats', {}).get('total_raw_rows', 0)) }} mẫu gốc</text>
+              <text x="206" y="106" text-anchor="middle" class="wf-tool">dataset.py</text>
+              <rect x="238" y="109" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="249" y="116" text-anchor="middle" class="wf-chip-txt">RAW</text>
+            </g>
+
+            <!-- Step 2: CLEAN (DAT) -->
+            <g>
+              <rect x="284" y="52" width="116" height="68" rx="6" class="wf-node-mask" />
+              <rect x="284" y="52" width="116" height="68" rx="6" class="wf-node-box" />
+              <rect x="288" y="56" width="22" height="11" rx="2" class="wf-role-bg" />
+              <text x="299" y="64" text-anchor="middle" class="wf-role-txt">DAT</text>
+              <text x="342" y="79" text-anchor="middle" class="wf-title">Lọc &amp; Chuẩn hóa</text>
+              <text x="342" y="93" text-anchor="middle" class="wf-sub">Còn {{ "{:,}".format(metrics.get('data_stats', {}).get('total_after_clean', 0)) }} mẫu</text>
+              <text x="342" y="106" text-anchor="middle" class="wf-tool">preprocessing.py</text>
+              <rect x="288" y="109" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="299" y="116" text-anchor="middle" class="wf-chip-txt">RAW</text>
+              <rect x="374" y="109" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="385" y="116" text-anchor="middle" class="wf-chip-txt">CLN</text>
+            </g>
+
+            <!-- Step 3: TRAIN (ML) -->
+            <g>
+              <rect x="420" y="136" width="116" height="68" rx="6" class="wf-node-mask" />
+              <rect x="420" y="136" width="116" height="68" rx="6" class="wf-node-box" />
+              <rect x="424" y="140" width="20" height="11" rx="2" class="wf-role-bg" />
+              <text x="434" y="148" text-anchor="middle" class="wf-role-txt">ML</text>
+              <text x="478" y="163" text-anchor="middle" class="wf-title">Train &amp; Đánh giá</text>
+              <text x="478" y="177" text-anchor="middle" class="wf-sub">MAE {{ "%.3f"|format(metrics.get('mae', 0)) }} · {{ metrics.get('best_model', 'Model') | replace('Regressor', '') }}</text>
+              <text x="478" y="190" text-anchor="middle" class="wf-tool">modeling.py</text>
+              <rect x="424" y="193" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="435" y="200" text-anchor="middle" class="wf-chip-txt">CLN</text>
+              <rect x="510" y="193" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="521" y="200" text-anchor="middle" class="wf-chip-txt">MDL</text>
+            </g>
+
+            <!-- Step 4: SERIALIZE (ML, FOCAL NODE) -->
+            <g>
+              <rect x="556" y="136" width="116" height="68" rx="6" class="wf-node-mask" />
+              <rect x="556" y="136" width="116" height="68" rx="6" class="wf-node-box--focal" />
+              <rect x="560" y="140" width="20" height="11" rx="2" class="wf-role-bg--focal" />
+              <text x="570" y="148" text-anchor="middle" class="wf-role-txt wf-role-txt--focal">ML</text>
+              <text x="614" y="163" text-anchor="middle" class="wf-title">Lưu Joblib</text>
+              <text x="614" y="177" text-anchor="middle" class="wf-sub">{{ metrics.get('model_size_mb', 0) }} MB .joblib</text>
+              <text x="614" y="190" text-anchor="middle" class="wf-tool">joblib.dump()</text>
+              <rect x="560" y="193" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="571" y="200" text-anchor="middle" class="wf-chip-txt">MDL</text>
+              <rect x="646" y="193" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="657" y="200" text-anchor="middle" class="wf-chip-txt">JBL</text>
+            </g>
+
+            <!-- Step 5: BOOT (API) -->
+            <g>
+              <rect x="692" y="220" width="116" height="68" rx="6" class="wf-node-mask" />
+              <rect x="692" y="220" width="116" height="68" rx="6" class="wf-node-box" />
+              <rect x="696" y="224" width="22" height="11" rx="2" class="wf-role-bg" />
+              <text x="707" y="232" text-anchor="middle" class="wf-role-txt">API</text>
+              <text x="750" y="247" text-anchor="middle" class="wf-title">Khởi động Flask</text>
+              <text x="750" y="261" text-anchor="middle" class="wf-sub">Load 1 lần · /</text>
+              <text x="750" y="274" text-anchor="middle" class="wf-tool">web.py</text>
+              <rect x="696" y="277" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="707" y="284" text-anchor="middle" class="wf-chip-txt">JBL</text>
+              <rect x="782" y="277" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="793" y="284" text-anchor="middle" class="wf-chip-txt">UI</text>
+            </g>
+
+            <!-- Step 6: INPUT (USR) -->
+            <g>
+              <rect x="828" y="304" width="116" height="68" rx="6" class="wf-node-mask" />
+              <rect x="828" y="304" width="116" height="68" rx="6" class="wf-node-box" />
+              <rect x="832" y="308" width="22" height="11" rx="2" class="wf-role-bg" />
+              <text x="843" y="316" text-anchor="middle" class="wf-role-txt">USR</text>
+              <text x="886" y="331" text-anchor="middle" class="wf-title">Nhập bình luận</text>
+              <text x="886" y="345" text-anchor="middle" class="wf-sub">Form / Preset</text>
+              <text x="886" y="358" text-anchor="middle" class="wf-tool">index.html</text>
+              <rect x="832" y="361" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="843" y="368" text-anchor="middle" class="wf-chip-txt">UI</text>
+              <rect x="918" y="361" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="929" y="368" text-anchor="middle" class="wf-chip-txt">TXT</text>
+            </g>
+
+            <!-- Step 7: PREDICT (API) -->
+            <g>
+              <rect x="964" y="220" width="116" height="68" rx="6" class="wf-node-mask" />
+              <rect x="964" y="220" width="116" height="68" rx="6" class="wf-node-box" />
+              <rect x="968" y="224" width="22" height="11" rx="2" class="wf-role-bg" />
+              <text x="979" y="232" text-anchor="middle" class="wf-role-txt">API</text>
+              <text x="1022" y="247" text-anchor="middle" class="wf-title">Dự đoán &amp; Trả về</text>
+              <text x="1022" y="261" text-anchor="middle" class="wf-sub">Nhãn + % tin cậy</text>
+              <text x="1022" y="274" text-anchor="middle" class="wf-tool">predictor.py</text>
+              <rect x="968" y="277" width="22" height="9" rx="2" class="wf-chip-bg" />
+              <text x="979" y="284" text-anchor="middle" class="wf-chip-txt">TXT</text>
+            </g>
+
+            <!-- Bottom Legend Strip -->
+            <g>
+              <line x1="24" y1="406" x2="52" y2="406" class="wf-arrow" marker-end="url(#wf-arrow)" />
+              <text x="60" y="409" class="wf-legend-txt">Chuyển giao tuần tự</text>
+
+              <line x1="204" y1="406" x2="232" y2="406" class="wf-arrow--focal" marker-end="url(#wf-arrow-focal)" />
+              <text x="240" y="409" class="wf-legend-txt">Trọng tâm Session 9 (Joblib)</text>
+
+              <rect x="440" y="399" width="24" height="12" rx="2" class="wf-chip-bg" />
+              <text x="452" y="408" text-anchor="middle" class="wf-chip-txt">RAW</text>
+              <text x="472" y="409" class="wf-legend-txt">Dữ liệu CSV gốc</text>
+
+              <rect x="596" y="399" width="24" height="12" rx="2" class="wf-chip-bg" />
+              <text x="608" y="408" text-anchor="middle" class="wf-chip-txt">CLN</text>
+              <text x="628" y="409" class="wf-legend-txt">Text đã làm sạch</text>
+
+              <rect x="752" y="399" width="24" height="12" rx="2" class="wf-chip-bg" />
+              <text x="764" y="408" text-anchor="middle" class="wf-chip-txt">JBL</text>
+              <text x="784" y="409" class="wf-legend-txt">Tệp .joblib đóng gói</text>
+
+              <rect x="928" y="399" width="24" height="12" rx="2" class="wf-chip-bg" />
+              <text x="940" y="408" text-anchor="middle" class="wf-chip-txt">TXT</text>
+              <text x="960" y="409" class="wf-legend-txt">Payload JSON / Form</text>
+            </g>
+          </svg>
+          </div>
+          <button type="button" class="wf-pause" id="wfPauseBtn" aria-label="Tạm dừng hiệu ứng quy trình" aria-pressed="false" title="Tạm dừng / Phát hiệu ứng">
+            <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 2.5h2.5v9H3.5zM8 2.5h2.5v9H8z"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="benchmark">
+      <div class="wrap">
+        <div class="table-card">
+          <div class="table-card__head">
+            <h3>Kết quả đánh giá trên tập kiểm thử (Test Set)</h3>
+            <span class="table-card__meta">{{ "{:,}".format(metrics.get('test_samples', 2057)) }} mẫu kiểm thử độc lập</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Thuật toán hồi quy</th>
+                <th>MAE</th>
+                <th>RMSE</th>
+                <th>R²</th>
+                <th>Band Accuracy</th>
+                <th>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for name, row in metrics.get('comparison', {}).items() %}
+              <tr>
+                <td><strong>{{ name }}</strong></td>
+                <td class="num">{{ "%.4f"|format(row.mae) }}</td>
+                <td class="num">{{ "%.4f"|format(row.rmse) }}</td>
+                <td class="num">{{ "%.4f"|format(row.r2) }}</td>
+                <td class="num">{{ "%.2f"|format(row.band_accuracy * 100) }}%</td>
+                <td>
+                  {% if name == metrics.get('best_model') %}
+                    <span class="tag-selected">Đang sử dụng (MAE thấp nhất)</span>
+                  {% else %}
+                    <span class="table-card__meta">Tham chiếu</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer__inner">
+      <span>Principles of AI &amp; Machine Learning • Session 9 Live Demo</span>
+      <span>Product names and logos are trademarks of their owners.</span>
+    </div>
+  </footer>
+
+  <button type="button" class="back-to-top" id="backToTop" aria-label="Lên đầu trang" title="Lên đầu trang">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="m18 15-6-6-6 6"/>
+    </svg>
+  </button>
+
+  <script id="metricsData" type="application/json">{{ metrics | tojson }}</script>
+  <script type="module">
+    import dg from "{{ url_for('static', filename='diagrams/diagram.js') }}";
+
+    const root = document.documentElement;
+    const themeToggle = document.getElementById('themeToggle');
+    const backToTop = document.getElementById('backToTop');
+
+    function syncThemeUI() {
+      const isDark = root.getAttribute('data-theme') === 'dark';
+      const label = isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
+      themeToggle.setAttribute('aria-pressed', String(isDark));
+      themeToggle.setAttribute('aria-label', label);
+      themeToggle.setAttribute('title', label);
+    }
+
+    function syncBackToTop() {
+      if (!backToTop) return;
+      backToTop.classList.toggle('is-visible', window.scrollY > 280);
+    }
+
+    window.addEventListener('scroll', syncBackToTop, { passive: true });
+    syncBackToTop();
+
+    backToTop.addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    const workflowShell = document.getElementById('workflowShell');
+    const wfPauseBtn = document.getElementById('wfPauseBtn');
+    if (workflowShell && wfPauseBtn) {
+      wfPauseBtn.addEventListener('click', () => {
+        const paused = workflowShell.classList.toggle('is-paused');
+        wfPauseBtn.setAttribute('aria-pressed', String(paused));
+        wfPauseBtn.setAttribute('aria-label', paused ? 'Phát hiệu ứng quy trình' : 'Tạm dừng hiệu ứng quy trình');
+        wfPauseBtn.innerHTML = paused
+          ? '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.5v9l7.5-4.5z"/></svg>'
+          : '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 2.5h2.5v9H3.5zM8 2.5h2.5v9H8z"/></svg>';
+      });
+    }
+
+    const metricsData = JSON.parse(document.getElementById('metricsData')?.textContent || '{}');
+    const dataStats = metricsData.data_stats || {};
+    const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+
+    const DIAGRAM_SPEC = {
+      layout: 'bowtie',
+      ground: 'dots',
+      alt: 'Các nhóm dữ liệu tiếng Việt đa ngành hàng đi qua Joblib Pipeline để phục vụ Flask Web UI, REST API và Data Drift.',
+      sources: [
+        { label: 'Shopee & Sắc đẹp', icon: 'hugging-face', sub: `${fmt(dataStats.ecommerce_group_raw)} mẫu` },
+        { label: 'TGDĐ & Điện máy', icon: 'hugging-face', sub: `${fmt(dataStats.electronics_group_raw)} mẫu` },
+        { label: 'Ẩm thực & Xã hội', icon: 'hugging-face', sub: `${fmt(dataStats.social_food_group_raw)} mẫu` },
+      ],
+      core: { label: 'Joblib Pipeline', icon: 'ui:cpu' },
+      targets: [
+        { label: 'Flask Web UI', icon: 'flask', sub: 'GET / POST /' },
+        { label: 'REST API', icon: 'python', sub: 'POST /predict' },
+        { label: 'Data Drift', icon: 'ui:activity', sub: 'GET /health · /drift' },
+      ],
+    };
+
+    const archDiagramEl = document.getElementById('archDiagram');
+
+    function mountArchitectureDiagram() {
+      if (!archDiagramEl) return;
+      dg.mount(archDiagramEl, DIAGRAM_SPEC, {
+        iconBase: archDiagramEl.dataset.iconBase,
+      });
+    }
+
+    syncThemeUI();
+    requestAnimationFrame(() => {
+      mountArchitectureDiagram();
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => requestAnimationFrame(mountArchitectureDiagram));
+      }
+    });
+
+    themeToggle.addEventListener('click', () => {
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      try { localStorage.setItem('visenti-theme', next); } catch (e) {}
+      syncThemeUI();
+      setTimeout(mountArchitectureDiagram, 200);
+    });
+
+    // Prediction form + preset chips
+    const form = document.getElementById('predictForm');
+    const input = document.getElementById('commentInput');
+    const resultContainer = document.getElementById('resultContainer');
+    const submitBtn = document.getElementById('submitBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const chips = document.querySelectorAll('.preset-chip');
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    const charCount = document.getElementById('charCount');
+
+    function syncComposer() {
+      if (!input) return;
+      input.style.height = 'auto';
+      input.style.height = `${Math.min(240, Math.max(108, input.scrollHeight))}px`;
+      if (charCount) {
+        const maxLen = input.maxLength > 0 ? input.maxLength : 1000;
+        charCount.textContent = `${input.value.length} / ${maxLen} ký tự`;
+      }
+    }
+
+    input.addEventListener('input', syncComposer);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+      }
+    });
+    syncComposer();
+
+    chips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        chips.forEach((c) => c.classList.remove('is-active'));
+        chip.classList.add('is-active');
+        input.value = chip.dataset.text;
+        syncComposer();
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+      });
+    });
+
+    clearBtn.addEventListener('click', () => {
+      chips.forEach((c) => c.classList.remove('is-active'));
+      input.value = '';
+      syncComposer();
+      resultContainer.innerHTML = '';
+      input.focus();
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) {
+        resultContainer.innerHTML = '<div class="error-banner">Vui lòng nhập bình luận tiếng Việt trước khi phân tích.</div>';
+        return;
+      }
+
+      const labelSpan = submitBtn.querySelector('span');
+      submitBtn.disabled = true;
+      labelSpan.textContent = 'Đang phân tích...';
+
+      try {
+        const res = await fetch('/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ comment: text }),
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          resultContainer.innerHTML = `<div class="error-banner">${escapeHtml(data.error || 'Có lỗi xảy ra.')}</div>`;
+          return;
+        }
+
+        const zone = data.zone || 'neu';
+        const cls = `is-${zone}`;
+        const iconSvg = zone === 'pos'
+          ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+          : zone === 'neu'
+          ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>'
+          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+        const labelText = zone === 'pos'
+          ? 'Positive • Tích cực'
+          : zone === 'neu'
+          ? 'Neutral • Trung lập'
+          : 'Negative • Tiêu cực';
+
+        const oovBadge = data.drift_signal
+          ? `<span class="oov-badge ${data.drift_signal.oov_rate > 35 ? 'is-warn' : ''}" title="Tỷ lệ từ lạ ngoài từ điển huấn luyện (Data Drift)">OOV: ${data.drift_signal.oov_rate}%</span>`
+          : '';
+
+        resultContainer.innerHTML = `
+          <div class="result-panel ${cls}">
+            <div class="result-head">
+              <div class="verdict ${cls}">
+                ${iconSvg}
+                <span>${labelText}</span>
+              </div>
+              <div class="result-badges">
+                ${oovBadge}
+                <span class="confidence">Score: ${Number(data.score).toFixed(2)} / 1.00</span>
+              </div>
+            </div>
+            <div class="spectrum-wrap">
+              <div class="spectrum-track">
+                <div class="zone-neg"></div>
+                <div class="zone-neu"></div>
+                <div class="zone-pos"></div>
+              </div>
+              <div class="spectrum-pin ${cls}" style="left: ${data.score_pct}%"></div>
+            </div>
+            <div class="bar-meta">
+              <span>0.00 • Tiêu cực</span>
+              <span>0.40 – 0.60 • Trung lập</span>
+              <span>1.00 • Tích cực</span>
+            </div>
+            <div class="norm-line">Chuẩn hóa: ${escapeHtml(data.cleaned_text)}</div>
+          </div>
+        `;
+      } catch (err) {
+        resultContainer.innerHTML = '<div class="error-banner">Không thể kết nối đến Flask server.</div>';
+      } finally {
+        submitBtn.disabled = false;
+        labelSpan.textContent = 'Phân tích cảm xúc';
+      }
+    });
+
+    function applySpectrumMarkers() {
+      document.querySelectorAll('[data-pin-pos]').forEach((el) => {
+        const val = parseFloat(el.dataset.pinPos);
+        if (!Number.isNaN(val)) {
+          el.style.left = `${Math.max(0, Math.min(100, val))}%`;
+        }
+      });
+    }
+    applySpectrumMarkers();
+  </script>
+</body>
+</html>
