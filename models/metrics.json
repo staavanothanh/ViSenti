@@ -1,35 +1,49 @@
 {
   "mode": "calibrated_continuous",
-  "best_model": "LogisticRegression",
-  "mae": 0.16,
-  "rmse": 0.2332,
-  "r2": 0.6763,
-  "band_accuracy": 0.7763,
-  "weighted_f1": 0.7703,
+  "best_model": "SoftVotingEnsemble",
+  "mae": 0.119,
+  "rmse": 0.2035,
+  "r2": 0.7946,
+  "band_accuracy": 0.8591,
+  "weighted_f1": 0.8592,
   "thresholds": {
     "neutral_low": 0.4,
     "neutral_high": 0.6
   },
   "comparison": {
     "CalibratedLinearSVC": {
-      "mae": 0.1716,
-      "rmse": 0.2303,
-      "r2": 0.6842,
-      "band_accuracy": 0.7694,
-      "weighted_f1": 0.7513
+      "mae": 0.1244,
+      "rmse": 0.206,
+      "r2": 0.7895,
+      "band_accuracy": 0.8559,
+      "weighted_f1": 0.8534
     },
     "LogisticRegression": {
-      "mae": 0.16,
-      "rmse": 0.2332,
-      "r2": 0.6763,
-      "band_accuracy": 0.7763,
-      "weighted_f1": 0.7703
+      "mae": 0.1146,
+      "rmse": 0.2076,
+      "r2": 0.7862,
+      "band_accuracy": 0.8535,
+      "weighted_f1": 0.8607
     },
     "SoftVotingEnsemble": {
-      "mae": 0.1657,
-      "rmse": 0.229,
-      "r2": 0.6877,
-      "band_accuracy": 0.7757,
+      "mae": 0.119,
+      "rmse": 0.2035,
+      "r2": 0.7946,
+      "band_accuracy": 0.8591,
+      "weighted_f1": 0.8592
+    },
+    "RidgeDistill": {
+      "mae": 0.152,
+      "rmse": 0.2218,
+      "r2": 0.756,
+      "band_accuracy": 0.8341,
+      "weighted_f1": 0.8484
+    },
+    "HuberSGDDistill": {
+      "mae": 0.2231,
+      "rmse": 0.3021,
+      "r2": 0.5473,
+      "band_accuracy": 0.7352,
       "weighted_f1": 0.7626
     }
   },
@@ -51,12 +65,14 @@
     "social_food_group_raw": 30988,
     "total_before_clean": 143359,
     "total_after_clean": 121128,
-    "positive_count": 64502,
-    "neutral_count": 22374,
-    "negative_count": 34252,
+    "positive_count": 68098,
+    "neutral_count": 8337,
+    "negative_count": 44693,
+    "distilled_from": "5CD-AI/Vietnamese-Sentiment-visobert",
+    "teacher_relabelled_count": 26903,
     "curated_train_boost": 600
   },
-  "model_size_mb": 2.12,
+  "model_size_mb": 6.24,
   "train_samples": 97502,
   "test_samples": 24226
 }

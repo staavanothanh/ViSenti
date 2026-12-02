@@ -42,9 +42,13 @@ class SentimentService:
         if not cleaned:
             raise ValueError("Bình luận không hợp lệ hoặc không chứa ký tự có nghĩa sau khi làm sạch.")
 
-        proba = self.model.predict_proba([cleaned])
-        classes = self.model.named_steps["clf"].classes_
-        score = round(float(probs_to_continuous_score(proba, classes)[0]), 4)
+        if hasattr(self.model, "predict_proba"):
+            proba = self.model.predict_proba([cleaned])
+            classes = self.model.named_steps["clf"].classes_
+            score = round(float(probs_to_continuous_score(proba, classes)[0]), 4)
+        else:
+            raw_pred = float(self.model.predict([cleaned])[0])
+            score = round(float(min(1.0, max(0.0, raw_pred))), 4)
         score_pct = round(score * 100, 1)
 
         if score >= NEUTRAL_HIGH:

@@ -9,13 +9,21 @@ import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import VotingClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LogisticRegression, Ridge, SGDRegressor
 from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, r2_score, root_mean_squared_error
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.svm import LinearSVC
 
-from src.config import METRICS_PATH, MODEL_PATH, NEUTRAL_HIGH, NEUTRAL_LOW, RANDOM_STATE, TEST_SIZE
+from src.config import (
+    METRICS_PATH,
+    MODEL_PATH,
+    NEUTRAL_HIGH,
+    NEUTRAL_LOW,
+    RANDOM_STATE,
+    TEACHER_LABELS_PATH,
+    TEST_SIZE,
+)
 from src.dataset import get_curated_train_boost, load_and_merge_datasets, score_to_band
 from src.preprocessing import clean_text
 
@@ -63,13 +71,29 @@ def run_training() -> dict:
 
     print("=== BƯỚC 1: ĐỌC & CHUẨN HÓA DỮ LIỆU LIÊN TỤC [0, 1] ===")
     df, data_stats = load_and_merge_datasets()
+    if TEACHER_LABELS_PATH.exists():
+        teacher_df = pd.read_parquet(TEACHER_LABELS_PATH).sort_values("row_id").reset_index(drop=True)
+        if len(teacher_df) == len(df):
+            raw_disagreement = int((df["band"].values != teacher_df["teacher_band"].values).sum())
+            df["score"] = teacher_df["teacher_score"].astype(float).values
+            df["band"] = teacher_df["teacher_band"].astype(int).values
+            df["sample_weight"] = 1.0
+            data_stats["distilled_from"] = "5CD-AI/Vietnamese-Sentiment-visobert"
+            data_stats["teacher_relabelled_count"] = raw_disagreement
+            data_stats["positive_count"] = int((df["band"] == 1).sum())
+            data_stats["neutral_count"] = int((df["band"] == 2).sum())
+            data_stats["negative_count"] = int((df["band"] == 0).sum())
+            print(
+                f"[Knowledge Distillation] Áp dụng soft-labels từ Teacher "
+                f"(điều chỉnh {raw_disagreement:,} mẫu nhiễu/lệch nhãn)."
+            )
     print(
         f"Tổng {data_stats['total_raw_files']} file dữ liệu gốc: {data_stats['total_raw_rows']:,} mẫu | "
         f"Sau làm sạch & lọc trùng: {data_stats['total_after_clean']:,} mẫu "
         f"(Pos: {data_stats['positive_count']:,} | Neu: {data_stats['neutral_count']:,} | Neg: {data_stats['negative_count']:,})"
     )
 
-    X_train, X_test, y_train_band, y_test_band, _, y_test_score, w_train, _ = train_test_split(
+    X_train, X_test, y_train_band, y_test_band, y_train_score, y_test_score, w_train, _ = train_test_split(
         df["clean_text"],
         df["band"],
         df["score"],
@@ -83,22 +107,40 @@ def run_training() -> dict:
     y_boost_band = y_boost_score.apply(score_to_band)
     X_train = pd.concat([X_train, X_boost], ignore_index=True)
     y_train_band = pd.concat([y_train_band, y_boost_band], ignore_index=True)
+    y_train_score = pd.concat([y_train_score, y_boost_score], ignore_index=True)
     w_train = pd.concat([w_train, w_boost], ignore_index=True)
     data_stats["curated_train_boost"] = int(len(X_boost))
 
-    print("\n=== BƯỚC 2: HUẤN LUYỆN 3-CLASS CALIBRATED MODELS → CONTINUOUS SCORE [0, 1] ===")
+    print("\n=== BƯỚC 2: HUẤN LUYỆN STUDENT MODELS → CONTINUOUS SCORE [0, 1] ===")
     candidates = {
-        "CalibratedLinearSVC": CalibratedClassifierCV(
-            LinearSVC(C=1.0, class_weight="balanced", random_state=RANDOM_STATE), cv=3
+        "CalibratedLinearSVC": (
+            "band",
+            CalibratedClassifierCV(
+                LinearSVC(C=1.0, class_weight="balanced", random_state=RANDOM_STATE), cv=3
+            ),
         ),
-        "LogisticRegression": LogisticRegression(max_iter=1000, C=2.0, class_weight="balanced"),
-        "SoftVotingEnsemble": VotingClassifier(
-            estimators=[
-                ("svc", CalibratedClassifierCV(LinearSVC(C=1.0, class_weight="balanced", random_state=RANDOM_STATE), cv=3)),
-                ("lr", LogisticRegression(max_iter=1000, C=2.0, class_weight="balanced")),
-            ],
-            voting="soft",
-            weights=[1.2, 1.0],
+        "LogisticRegression": (
+            "band",
+            LogisticRegression(max_iter=1000, C=2.0, class_weight="balanced"),
+        ),
+        "SoftVotingEnsemble": (
+            "band",
+            VotingClassifier(
+                estimators=[
+                    ("svc", CalibratedClassifierCV(LinearSVC(C=1.0, class_weight="balanced", random_state=RANDOM_STATE), cv=3)),
+                    ("lr", LogisticRegression(max_iter=1000, C=2.0, class_weight="balanced")),
+                ],
+                voting="soft",
+                weights=[1.2, 1.0],
+            ),
+        ),
+        "RidgeDistill": (
+            "score",
+            Ridge(alpha=1.5, random_state=RANDOM_STATE),
+        ),
+        "HuberSGDDistill": (
+            "score",
+            SGDRegressor(loss="huber", alpha=1e-5, max_iter=1000, tol=1e-4, random_state=RANDOM_STATE),
         ),
     }
 
@@ -107,13 +149,17 @@ def run_training() -> dict:
     best_band_acc = -1.0
     comparison = {}
 
-    for name, clf in candidates.items():
+    for name, (target_type, clf) in candidates.items():
         pipe = build_pipeline(clf)
-        pipe.fit(X_train, y_train_band, clf__sample_weight=w_train)
+        y_target = y_train_score if target_type == "score" else y_train_band
+        pipe.fit(X_train, y_target, clf__sample_weight=w_train)
 
-        proba = pipe.predict_proba(X_test)
-        classes = pipe.named_steps["clf"].classes_
-        cont_scores = probs_to_continuous_score(proba, classes)
+        if target_type == "score":
+            cont_scores = np.clip(pipe.predict(X_test), 0.0, 1.0)
+        else:
+            proba = pipe.predict_proba(X_test)
+            classes = pipe.named_steps["clf"].classes_
+            cont_scores = probs_to_continuous_score(proba, classes)
         pred_bands = np.array([score_to_band(s) for s in cont_scores])
 
         mae = mean_absolute_error(y_test_score, cont_scores)
@@ -166,7 +212,6 @@ def run_training() -> dict:
     METRICS_PATH.write_text(json.dumps(metrics_payload, indent=2, ensure_ascii=False), encoding="utf-8")
 
     reloaded_model = joblib.load(MODEL_PATH)
-    classes = reloaded_model.named_steps["clf"].classes_
     print("Load lại model thành công! Kiểm thử nhanh:")
     for sample in [
         "Sản phẩm xài rất mượt, pin trâu, đáng tiền",
@@ -178,8 +223,12 @@ def run_training() -> dict:
         "Chất lượng sản phẩm này khá tệ, tôi đã dùng nó được 2 tuần và bây giờ bị lỗi gì đó k phát đc âm thanh, một chiếc tôi mua trên tiktok shop với giá 50k mà dùng đc cả năm và rồi bị hư vì ngấm nước, còn chiếc này tôi đã cố giữ nó thật cẩn thận mà vẫn bị hư một cách vô lý, mong shop hãy quan tâm đến chất lượng sản phẩm hơn 😒",
     ]:
         cleaned = clean_text(sample)
-        proba = reloaded_model.predict_proba([cleaned])
-        score = float(probs_to_continuous_score(proba, classes)[0])
+        if hasattr(reloaded_model, "predict_proba"):
+            classes = reloaded_model.named_steps["clf"].classes_
+            proba = reloaded_model.predict_proba([cleaned])
+            score = float(probs_to_continuous_score(proba, classes)[0])
+        else:
+            score = float(np.clip(reloaded_model.predict([cleaned])[0], 0.0, 1.0))
         zone = "Positive" if score >= NEUTRAL_HIGH else "Negative" if score <= NEUTRAL_LOW else "Neutral"
         print(f"  [{zone:8s} | score={score:.3f}] {sample[:70]}")
 
