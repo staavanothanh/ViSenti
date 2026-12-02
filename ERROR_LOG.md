@@ -93,3 +93,24 @@ Tài liệu ghi lại các lỗi kỹ thuật và vấn đề dữ liệu thực
   - Cấu hình `MAX_COMMENT_LENGTH = 1000` trong `src/config.py`.
   - Bổ sung `maxlength="1000"` và bộ đếm `0 / 1000 ký tự` trên `templates/index.html`.
   - Kiểm tra và từ chối bình luận vượt quá `1000` ký tự (trả `400`) trên cả form `POST /` và `POST /predict` trong `src/web.py`, kèm test case xác nhận trong `tests/test_api.py` (**14/14** unit tests pass).
+
+---
+
+### 11. Xung đột `transformers v5.x` với SentencePiece khi chạy Knowledge Distillation trên Google Colab
+- **Hiện tượng:** Khi chạy `AutoTokenizer.from_pretrained('5CD-AI/Vietnamese-Sentiment-visobert')` trên Google Colab sau lệnh nâng cấp `transformers`, hệ thống báo lỗi:
+  ```text
+  TypeError: 'dict' object is not an instance of 'Sequence'
+  ```
+  tại `tokenization_xlm_roberta.py` (`Unigram(vocab=self._vocab, ...)`).
+- **Nguyên nhân:** Bản `transformers v5.x` thay đổi cách khởi tạo `XLMRobertaTokenizerFast` không tương thích với cấu trúc `sentencepiece.bpe.model` cũ của mô hình.
+- **Cách sửa:**
+  - Dùng `use_fast=False` hoặc pin phiên bản ổn định `"transformers<5"` kèm `sentencepiece` trong `notebooks/colab_visobert_teacher.ipynb`.
+  - Sau khi hoàn tất trích xuất `data/teacher_soft_labels.parquet` (`121,128` dòng) và tích hợp vào `src/modeling.py`, Teacher đã điều chỉnh **`26,903` mẫu nhiễu/lệch nhãn**; Student `SoftVotingEnsemble` đạt **Band Accuracy `85.91%`**, **MAE `0.1190`**, **RMSE `0.2035`**, **$R^2$ `0.7946`** (`6.24 MB`).
+
+---
+
+### 12. Màu sắc ô kết quả (`.result-panel`) kém tương phản ở chế độ Dark Theme
+- **Hiện tượng:** Khi chuyển giao diện sang chế độ tối (`data-theme="dark"`), nền trong suốt `rgba(..., 0.14)` của `.result-panel` hòa với nền tối tạo màu bệt xỉn và giảm độ nổi bật của nhãn cảm xúc.
+- **Cách sửa:**
+  - Tinh chỉnh bảng màu `html[data-theme="dark"]` trong `templates/index.html`: tăng độ sáng chữ trạng thái (`--pos: #34d399`, `--neu: #fbbf24`, `--neg: #fb7185`), thay nền `.result-panel` sang gradient tối sâu pha ánh màu nhẹ (`rgba(..., 0.10–0.11)` → `rgba(15, 20, 30, 0.96)`), và đồng bộ màu badge `Score` / `OOV`.
+  - Xác nhận toàn bộ **14/14** unit tests đều pass (`1.414s`).

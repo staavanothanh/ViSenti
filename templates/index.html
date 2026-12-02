@@ -65,12 +65,12 @@
       --accent-ink: #04101a;
       --hairline: rgba(244, 246, 250, 0.12);
       --hairline-strong: rgba(244, 246, 250, 0.26);
-      --pos: #10b981;
-      --pos-soft: rgba(16, 185, 129, 0.14);
-      --neu: #f59e0b;
-      --neu-soft: rgba(245, 158, 11, 0.14);
-      --neg: #f43f5e;
-      --neg-soft: rgba(244, 63, 94, 0.14);
+      --pos: #34d399;
+      --pos-soft: rgba(16, 185, 129, 0.09);
+      --neu: #fbbf24;
+      --neu-soft: rgba(245, 158, 11, 0.09);
+      --neg: #fb7185;
+      --neg-soft: rgba(244, 63, 94, 0.09);
       --shadow-frame: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 48px -22px rgba(0, 0, 0, 0.7);
       --shadow-lift: 0 14px 28px -16px rgba(0, 0, 0, 0.65);
     }
@@ -673,6 +673,27 @@
     .result-panel.is-neg {
       border-color: color-mix(in oklab, var(--neg) 42%, transparent);
       background: var(--neg-soft);
+    }
+
+    html[data-theme="dark"] .result-panel.is-pos {
+      border-color: rgba(52, 211, 153, 0.30);
+      background: linear-gradient(145deg, rgba(16, 185, 129, 0.11), rgba(15, 20, 30, 0.96) 60%);
+    }
+
+    html[data-theme="dark"] .result-panel.is-neu {
+      border-color: rgba(251, 191, 36, 0.30);
+      background: linear-gradient(145deg, rgba(245, 158, 11, 0.10), rgba(15, 20, 30, 0.96) 60%);
+    }
+
+    html[data-theme="dark"] .result-panel.is-neg {
+      border-color: rgba(251, 113, 133, 0.32);
+      background: linear-gradient(145deg, rgba(244, 63, 94, 0.11), rgba(15, 20, 30, 0.96) 60%);
+    }
+
+    html[data-theme="dark"] .result-panel .confidence,
+    html[data-theme="dark"] .result-panel .oov-badge:not(.is-warn) {
+      background: rgba(8, 10, 15, 0.72);
+      border-color: rgba(244, 246, 250, 0.14);
     }
 
     .result-head {
