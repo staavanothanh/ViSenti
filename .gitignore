@@ -31,3 +31,7 @@ models/drift_logs.jsonl
 Thumbs.db
 .vscode/
 .idea/
+
+# scripts & notebooks
+scripts/
+notebooks/

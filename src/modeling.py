@@ -16,6 +16,7 @@ from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.svm import LinearSVC
 
 from src.config import (
+    LLM_TEACHER_LABELS_PATH,
     METRICS_PATH,
     MODEL_PATH,
     NEUTRAL_HIGH,
@@ -26,10 +27,11 @@ from src.config import (
 )
 from src.dataset import get_curated_train_boost, load_and_merge_datasets, score_to_band
 from src.preprocessing import clean_text
+from src.subword import SentencePieceTfidf
 
 
 def build_pipeline(classifier) -> Pipeline:
-    """Build a FeatureUnion (word + char_wb TF-IDF) + 3-class Classifier pipeline."""
+    """Build a FeatureUnion (word + char_wb + SentencePiece subword TF-IDF) + Classifier pipeline."""
     features = FeatureUnion(
         [
             (
@@ -49,6 +51,15 @@ def build_pipeline(classifier) -> Pipeline:
                     sublinear_tf=True,
                     min_df=3,
                     max_features=35000,
+                ),
+            ),
+            (
+                "subword_tfidf",
+                SentencePieceTfidf(
+                    vocab_size=8000,
+                    ngram_range=(1, 2),
+                    max_features=35000,
+                    min_df=2,
                 ),
             ),
         ]
@@ -80,13 +91,40 @@ def run_training() -> dict:
             df["sample_weight"] = 1.0
             data_stats["distilled_from"] = "5CD-AI/Vietnamese-Sentiment-visobert"
             data_stats["teacher_relabelled_count"] = raw_disagreement
-            data_stats["positive_count"] = int((df["band"] == 1).sum())
-            data_stats["neutral_count"] = int((df["band"] == 2).sum())
-            data_stats["negative_count"] = int((df["band"] == 0).sum())
             print(
                 f"[Knowledge Distillation] Áp dụng soft-labels từ Teacher "
                 f"(điều chỉnh {raw_disagreement:,} mẫu nhiễu/lệch nhãn)."
             )
+    if LLM_TEACHER_LABELS_PATH.exists():
+        llm_df = pd.read_parquet(LLM_TEACHER_LABELS_PATH)
+        existing_clean = set(df["clean_text"].dropna())
+        llm_rows = pd.DataFrame(
+            {
+                "raw_text": llm_df["raw_text"].fillna("").astype(str),
+                "clean_text": llm_df["clean_text"].fillna("").astype(str),
+                "score": llm_df["teacher_score"].astype(float),
+                "band": llm_df["teacher_band"].astype(int),
+                "source": llm_df["source"].astype(str),
+                "sample_weight": 1.0,
+            }
+        )
+        llm_rows = llm_rows[
+            (llm_rows["clean_text"].str.len() >= 4) & (~llm_rows["clean_text"].isin(existing_clean))
+        ].drop_duplicates(subset=["clean_text"])
+        if not llm_rows.empty:
+            df = pd.concat([df, llm_rows], ignore_index=True)
+            data_stats["total_raw_files"] = int(data_stats.get("total_raw_files", 14)) + 6
+            data_stats["llm_distill_samples"] = int(len(llm_rows))
+            prev_distill = data_stats.get("distilled_from")
+            data_stats["distilled_from"] = (
+                f"{prev_distill} + Qwen2.5-7B-Instruct" if prev_distill else "Qwen2.5-7B-Instruct"
+            )
+            print(f"[LLM Teacher] Bổ sung {len(llm_rows):,} mẫu mới (teencode/slang/code-mixing).")
+
+    data_stats["total_after_clean"] = int(len(df))
+    data_stats["positive_count"] = int((df["band"] == 1).sum())
+    data_stats["neutral_count"] = int((df["band"] == 2).sum())
+    data_stats["negative_count"] = int((df["band"] == 0).sum())
     print(
         f"Tổng {data_stats['total_raw_files']} file dữ liệu gốc: {data_stats['total_raw_rows']:,} mẫu | "
         f"Sau làm sạch & lọc trùng: {data_stats['total_after_clean']:,} mẫu "

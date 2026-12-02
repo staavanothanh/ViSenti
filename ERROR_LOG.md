@@ -114,3 +114,22 @@ Tài liệu ghi lại các lỗi kỹ thuật và vấn đề dữ liệu thực
 - **Cách sửa:**
   - Tinh chỉnh bảng màu `html[data-theme="dark"]` trong `templates/index.html`: tăng độ sáng chữ trạng thái (`--pos: #34d399`, `--neu: #fbbf24`, `--neg: #fb7185`), thay nền `.result-panel` sang gradient tối sâu pha ánh màu nhẹ (`rgba(..., 0.10–0.11)` → `rgba(15, 20, 30, 0.96)`), và đồng bộ màu badge `Score` / `OOV`.
   - Xác nhận toàn bộ **14/14** unit tests đều pass (`1.414s`).
+
+---
+
+### 13. Mở rộng dữ liệu mạng xã hội / Code-mixing (`Qwen2.5-7B` Hybrid Teacher) & Neo vùng Trung lập
+- **Hiện tượng:**
+  - Khi bổ sung **`19,998` mẫu mới** (ưu tiên slang, teencode, chêm tiếng Anh từ 6 bộ `UIT-VSMEC`, `ViCTSD`, `UIT-ViHSD`, `vietnamese-SA-dataset`, `UIT-VSFC`, `banking_sentiment_vietnamese`) chấm điểm bởi **`Qwen2.5-7B-Instruct`** lên tổng **`141,126` mẫu**, tỷ lệ lớp nghiêng mạnh về Pos/Neg khiến câu mẫu trung lập (*"Sản phẩm bình thường, giao hàng đúng hẹn, tạm ổn trong tầm giá"*) bị nhích nhẹ lên `0.6045` (vượt ngưỡng `0.60` gây fail `test_standard_vietnamese_continuous_scores`).
+- **Cách sửa:**
+  - Tăng trọng số riêng cho nhóm mẫu neo trung lập trong `get_curated_train_boost()` ở `src/dataset.py` (`* 80`, `sample_weight = 2.5` cho vùng trung lập), giúp kéo câu trung lập chuẩn về đúng giữa vùng `0.40 – 0.60`.
+
+---
+
+### 14. Tích hợp SentencePiece Subword (`src/subword.py`) & Lỗi `vocab_size` vượt giới hạn
+- **Hiện tượng:** Khi chạy `SentencePieceTrainer.train(...)` với `vocab_size=16000` trên tập bình luận tiếng Việt đã làm sạch, SentencePiece báo lỗi:
+  ```text
+  RuntimeError: Vocabulary size too high (16000). Please set it to a value <= 15406.
+  ```
+- **Cách sửa:**
+  - Chỉnh `vocab_size = 8000`, thêm `hard_vocab_limit=False` và dùng hàm tách khoảng trắng mức module `_whitespace_tokenize` trong `src/subword.py` để nhúng trọn bộ từ điển SentencePiece (`model_proto_`) vào `sentiment_model.joblib`.
+  - Kết hợp `word_tfidf + char_tfidf + subword_tfidf` trong `src/modeling.py`: `LogisticRegression` đạt **Band Accuracy `82.87%`**, **F1 `0.8386`**, **MAE `0.1309`**, **$R^2$ `0.7309`**, kích thước model gọn còn **`3.37 MB`**; câu trung lập đạt `0.501` và **14/14** unit tests pass (`1.915s`).

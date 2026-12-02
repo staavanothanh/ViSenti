@@ -7,6 +7,7 @@ DATA_DIR = BASE_DIR / "data"
 RAW_DATA_DIR = DATA_DIR / "raw"
 CLEANED_DATA_PATH = DATA_DIR / "cleaned_sentiment.csv"
 TEACHER_LABELS_PATH = DATA_DIR / "teacher_soft_labels.parquet"
+LLM_TEACHER_LABELS_PATH = DATA_DIR / "llm_teacher_labels.parquet"
 
 MODELS_DIR = BASE_DIR / "models"
 MODEL_PATH = MODELS_DIR / "sentiment_model.joblib"
