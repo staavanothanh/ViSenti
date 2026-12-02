@@ -24,8 +24,6 @@ Demo hoàn chỉnh quy trình **Model Deployment & Maintenance** (Session 9): Đ
 
 ## Cách chạy demo & kiểm thử
 ```powershell
-cd d:\Learning_Programing\Semester2\FML\edunect\demo_sentiment
-
 # 1. Chạy toàn bộ unit & integration tests
 python -m unittest discover -s tests -v
 
