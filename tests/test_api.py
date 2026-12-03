@@ -63,6 +63,8 @@ class TestFlaskAPI(unittest.TestCase):
             self.assertEqual(res_icon.status_code, 200)
         with self.client.get("/static/diagrams/diagram.js") as res_js:
             self.assertEqual(res_js.status_code, 200)
+        with self.client.get("/favicon.ico") as res_fav:
+            self.assertEqual(res_fav.status_code, 200)
 
 
 if __name__ == "__main__":

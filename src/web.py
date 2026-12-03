@@ -1,6 +1,6 @@
 """Flask application factory and HTTP route definitions."""
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_from_directory
 
 from src.config import MAX_COMMENT_LENGTH, STATIC_DIR, TEMPLATES_DIR
 from src.predictor import SentimentService
@@ -61,6 +61,14 @@ def create_app(service: SentimentService | None = None) -> Flask:
     @app.route("/drift", methods=["GET"])
     def drift_api():
         return jsonify(sentiment_service.get_drift_summary()), 200
+
+    @app.route("/favicon.ico")
+    def favicon():
+        return send_from_directory(
+            str(STATIC_DIR / "icons"),
+            "favicon.svg",
+            mimetype="image/svg+xml",
+        )
 
     @app.route("/health", methods=["GET"])
     def health():
