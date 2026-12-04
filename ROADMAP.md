@@ -1,8 +1,8 @@
-# Lộ trình nâng cấp ViSenti (5 Hướng phát triển từ ViSoBERT, PhoBERT & LLM)
+# Lộ trình nâng cấp ViSenti
 
-Tài liệu tổng hợp **5 hướng nâng cấp kỹ thuật** cho hệ thống **ViSenti** (hiện tại: `CalibratedLinearSVC`, `2.11 MB`, `92.80% Accuracy` trên `100,647` mẫu sạch), rút ra từ kiến trúc và kinh nghiệm huấn luyện của các mô hình mã nguồn mở tiếng Việt hàng đầu trên Hugging Face (`uitnlp/visobert`, `5CD-AI/Vietnamese-Sentiment-visobert`, `vinai/phobert-base-v2`, `Qwen2.5/Qwen3`, `sail/Sailor2`).
+Tài liệu tổng hợp các hướng phát triển tiếp theo cho hệ thống **ViSenti** (nền tảng hiện tại: `141,126` mẫu sạch từ `20` bộ dữ liệu tiếng Việt, Hybrid Knowledge Distillation từ `5CD-AI/Vietnamese-Sentiment-visobert` + `Qwen2.5-7B-Instruct`, `FeatureUnion` 4 nhánh gồm Word N-gram, Char N-gram, `SentencePiece` `8,000` subwords & Dual-View không dấu, dự đoán điểm cảm xúc liên tục `[0.00, 1.00]` với vùng trung lập `0.40 - 0.60`, đóng gói gọn qua Joblib và phục vụ qua Flask API).
 
-Mục tiêu cốt lõi của lộ trình: **Tăng khả năng hiểu ngữ cảnh sâu, teencode, emoji và nói ngược, nhưng vẫn giữ tốc độ phản hồi nhanh (`< 10ms`) và gọn nhẹ khi triển khai qua Flask.**
+Mục tiêu cốt lõi của lộ trình: **Tăng khả năng hiểu emoji, từ ghép tiếng Việt và khôi phục chính tả/dấu câu cho các ca khó mà vẫn giữ tốc độ phản hồi nhanh cho đại đa số truy vấn thông thường.**
 
 ---
 
@@ -18,7 +18,7 @@ Mục tiêu cốt lõi của lộ trình: **Tăng khả năng hiểu ngữ cản
 
 ## 2. Tách từ ghép tiếng Việt — Word Segmentation *(tham khảo từ `vinai/phobert-base-v2`)*
 
-- **Hạn chế hiện tại:** Hiện chỉ mới ghép từ phủ định (`_bind_negations`: `không_tốt`, `chưa_đẹp`) và dùng `ngram_range=(1, 3)`. Các từ ghép thuần Việt như `hài lòng`, `đáng tiền`, `thất vọng`, `lừa đảo` vẫn bị tách thành từng âm tiết rời.
+- **Hạn chế hiện tại:** Hiện mới ghép từ phủ định (`_bind_negations`: `không_tốt`, `chưa_đẹp`) và dùng `ngram_range=(1, 3)`. Các từ ghép thuần Việt như `hài lòng`, `đáng tiền`, `thất vọng`, `lừa đảo` vẫn tách thành từng âm tiết rời ở nhánh Word TF-IDF.
 - **Bài học từ `PhoBERT`:** Tác giả dùng bộ tách từ `RDRsegmenter` để ghép thành từ ghép chuẩn (`hài_lòng`, `đáng_tiền`, `giao_hàng`) trước khi đưa vào mô hình, giúp giảm nhiễu khi các âm tiết đơn lẻ xuất hiện ở ngữ cảnh trái ngược.
 - **Cách nâng cấp:**
   - Tích hợp thư viện tách từ tiếng Việt nhẹ (như `pyvi` hoặc `underthesea`) vào `clean_text()` trước bước `TfidfVectorizer`.
@@ -26,40 +26,25 @@ Mục tiêu cốt lõi của lộ trình: **Tăng khả năng hiểu ngữ cản
 
 ---
 
-## 3. Chuyển từ Word-level sang Subword / Embedding *(tham khảo từ `XLM-R` & `ViSoBERT`)*
+## 3. Hybrid Cascade + Seq2Seq Khôi phục dấu & Sửa lỗi chính tả nặng *(Hướng B — tham khảo `bmd1905/vietnamese-correction-v2`)*
 
-- **Hạn chế hiện tại:** Dù đã kết hợp `char_wb` N-gram (`3–5` ký tự), `word_tfidf` vẫn phụ thuộc vào từ điển cố định (`vocabulary_`). Khi gặp từ lóng Gen Z mới hoặc biến thể gõ sai chưa có trong `TEENCODE_MAP`, tỷ lệ `OOV` vẫn tăng.
-- **Bài học từ `ViSoBERT`:** Sử dụng **SentencePiece (Subword Tokenization)** trên nền `XLM-RoBERTa`, giúp bẻ nhỏ mọi từ lạ, teencode (`dt 11 prm`, `ko khít`) và từ tiếng Anh chêm vào mà không bao giờ gặp lỗi `Out-of-Vocabulary`.
-- **Cách nâng cấp:**
-  - Huấn luyện **SentencePiece tokenizer** riêng trên `100,647+` bình luận đa ngành hàng trong `data/cleaned_sentiment.csv`, hoặc dùng **FastText subword embeddings** làm vector đầu vào cho mô hình phân loại.
-  - Giữ được khả năng tổng quát hóa với từ mới mà kích thước model vẫn nhỏ gọn hơn nhiều so với Transformer đầy đủ.
-
----
-
-## 4. Chưng cất tri thức — Knowledge Distillation *(kết hợp `5CD-AI` / `Sailor2` làm Teacher)*
-
-- **Bài toán thực tế:** Dữ liệu lấy từ thang `1–5 sao` vẫn tồn tại **~4% nhãn nhiễu** (ví dụ: bấm **1 sao nhưng viết khen** để người mua sau đọc được, hoặc bấm **5 sao để hỏi lỗi kỹ thuật**). Dù đã giảm `sample_weight = 0.65` trong [src/dataset.py](file:///d:/Learning_Programing/Semester2/FML/edunect/demo_sentiment/src/dataset.py), các mẫu nhiễu này vẫn cần được làm sạch triệt để.
-- **Giải pháp (Không cần chạy model nặng trên máy Flask server):**
-  1. **Bước Offline (chạy 1 lần trên Google Colab GPU hoặc lọc chọn lọc ~3,000–5,000 câu nghi ngờ nhiễu trên CPU):** Dùng **`5CD-AI/Vietnamese-Sentiment-visobert`** (hoặc LLM như `Qwen2.5` / `sail/Sailor2`) làm **Teacher Model** để chấm lại nhãn và sinh xác suất mềm (*soft-labels*) cho các câu mâu thuẫn giữa số sao và nội dung chữ.
-  2. **Bước Train Student:** Dùng **ViSenti** (`CalibratedLinearSVC` hoặc PyTorch TextMLP nhẹ) làm **Student Model** học lại từ bộ dữ liệu đã được Teacher làm sạch.
-- **Kết quả kỳ vọng:** ViSenti giữ nguyên kích thước ~2–5 MB, tốc độ `< 5ms` trên CPU khi phục vụ Flask API, nhưng thừa hưởng độ hiểu ngữ cảnh của model Transformer lớn.
+- **Hạn chế hiện tại:** Hướng A (Dual-View `unaccented_tfidf` + Accent-Drop Augmentation) giúp ViSenti đọc mượt tiếng Việt không dấu/nửa dấu trong `< 5ms` bằng Joblib thuần, nhưng vẫn yếu với các ca **sai chính tả nặng / méo âm tiết** (*"chất lượg tệ qá"*, *"sinh diên khoa jọc"*) hoặc câu không dấu dài có nhiều từ đa nghĩa theo ngữ cảnh xa.
+- **Giải pháp kiến trúc Hybrid Cascade + Lớp Decision Router:**
+  1. **Luồng A — Fast Path (`< 5ms`):** Mọi câu đầu vào đi qua ViSenti Dual-View trước, trả về `score` và `oov_rate` từ `DriftMonitor`.
+  2. **Lớp Decision Router (`< 0.1ms`):** Kích hoạt Luồng B **chỉ khi** gặp ca khó (~5–15% truy vấn):
+     - `oov_rate >= 0.25`, **hoặc**
+     - `(0.30 <= score <= 0.70) and (oov_rate >= 0.15)` (mô hình phân vân kèm từ lạ).
+  3. **Luồng B — Seq2Seq Correction (`bmd1905/vietnamese-correction-v2`, nền `vinai/bartpho-syllable`):**
+     - **Lazy-loading** khi có ca đầu tiên kích hoạt, chạy CPU với `num_beams=1` (~250–600ms/câu).
+     - Chuẩn hóa teencode & **mask bảo vệ từ tiếng Anh** (`cost`, `fail`, `ship`, `quality`) trước khi qua BARTpho để không bị sửa nhầm thành từ tiếng Việt, sau đó unmask và chấm điểm lại qua Luồng A.
+     - **Graceful Degradation:** Bật/tắt qua cờ `ENABLE_SEQ2SEQ_FALLBACK` trong `src/config.py`; nếu môi trường không cài `torch`/`transformers` thì tự hạ cấp về Luồng A.
 
 ---
 
-## 5. Chuyển từ nhãn rời rạc sang Điểm cảm xúc liên tục `score ∈ [0, 1]` *(Continuous Decision Model)*
-
-- **Hạn chế của nhãn rời rạc (`0/1` hoặc `0/0.5/1`):** Khi ép mô hình chỉ trả về nhãn cứng, hệ thống mất đi thông tin về **cường độ cảm xúc** (ví dụ *"Mặc tạm ổn"* khác hoàn toàn *"Quá xuất sắc"*) và không thể điều chỉnh ngưỡng xử lý theo nghiệp vụ nếu không train lại.
-- **Hướng nâng cấp chuẩn Production:**
-  1. **Tận dụng toàn bộ dữ liệu `3 sao` / `NEU` / `neutral`:** Thay vì loại bỏ ~20,000+ mẫu trung lập, quy đổi toàn bộ về thang điểm liên tục `[0.0, 1.0]` (`1★/NEG → 0.0`, `2★ → 0.25`, `3★/NEU → 0.50`, `4★ → 0.75`, `5★/POS → 1.0`).
-  2. **Huấn luyện mô hình hồi quy (`Ridge` / `SGDRegressor` / `VotingRegressor`):** Dự đoán điểm thực `score ∈ [0, 1]`, đánh giá bằng **MAE**, **RMSE**, **R²** và **Band Accuracy**.
-  3. **Tách biệt Model Score và Business Thresholds:** Mặc định `≤ 0.35` là **Tiêu cực**, `0.35–0.65` là **Trung lập**, `≥ 0.65` là **Tích cực**; kết hợp chỉ số `OOV` để phân biệt câu *trung lập thật* (`OOV` thấp) với câu *lạ / Data Drift* (`OOV` cao).
-
----
-
-## Tổng kết lộ trình triển khai gợi ý (ViSenti v2)
+## Tổng kết lộ trình triển khai gợi ý (ViSenti Next)
 
 | Giai đoạn | Hạng mục | Tác động chính | Độ phức tạp |
 |---|---|---|---|
-| **Phase 1 (Nhanh)** | Ý 1 (Unicode Emoji) + Ý 2 (Tách từ ghép) | Bắt mỉa mai & cụm từ tiếng Việt chính xác hơn | Thấp (chỉ sửa `src/preprocessing.py`) |
-| **Phase 2 (Dữ liệu)** | Ý 4 (Knowledge Distillation lọc nhiễu 1–5 sao) | Loại bỏ ~4% nhãn nhiễu, tăng độ sạch tập train | Trung bình (chạy offline 1 lần) |
-| **Phase 3 (Sản phẩm)** | Ý 3 (SentencePiece) + Ý 5 (Điểm liên tục `[0, 1]`) | Giảm OOV với slang mới, trả điểm số thực linh hoạt theo ngưỡng | Đã triển khai Ý 5 ở ViSenti v1.5 |
+| **Phase 1 (Nhanh)** | Ý 1 (Unicode Emoji) | Bắt mỉa mai & sắc thái cảm xúc qua emoji chính xác hơn | Thấp (chỉ sửa `src/preprocessing.py`) |
+| **Phase 2 (Ngôn ngữ)** | Ý 2 (Word Segmentation) | Giảm nhiễu âm tiết rời cho các từ ghép tiếng Việt | Trung bình (cần đồng bộ lại vocabulary khi train) |
+| **Phase 3 (Big Update)** | Ý 3 (Hybrid Cascade + Seq2Seq BARTpho) | Khôi phục dấu ngữ cảnh xa & sửa lỗi chính tả nặng qua Decision Router | Cao (thêm `torch`/`transformers`, lazy-loading & masking) |

@@ -47,6 +47,16 @@ class TestSentimentModel(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.service.predict("!!! ??? ...")
 
+    def test_unaccented_and_semi_accented_vietnamese(self):
+        unacc_sarcasm = self.service.predict("dep xuat sac luon a, moi mac 3 lan ma rach roi")
+        self.assertEqual(unacc_sarcasm["zone"], "neg")
+
+        mixed_unacc = self.service.predict("sp này khong dep lam mà cost hoi cao, mn k nên mua nhé")
+        self.assertEqual(mixed_unacc["zone"], "neg")
+
+        unacc_pos = self.service.predict("san pham xai rat muot, pin trau, dang tien")
+        self.assertEqual(unacc_pos["zone"], "pos")
+
 
 if __name__ == "__main__":
     unittest.main()

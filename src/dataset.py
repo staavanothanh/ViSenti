@@ -3,7 +3,7 @@
 import pandas as pd
 
 from src.config import CLEANED_DATA_PATH, NEUTRAL_HIGH, NEUTRAL_LOW, RANDOM_STATE, RAW_DATA_DIR
-from src.preprocessing import clean_text
+from src.preprocessing import clean_text, strip_accents
 
 _TEXT_SCORE_MAP = {
     "pos": 1.0,
@@ -248,7 +248,8 @@ def get_curated_train_boost() -> tuple[pd.Series, pd.Series, pd.Series]:
         ("Mặc cũng tạm được, không quá xuất sắc nhưng chấp nhận được", 0.50),
         ("Chất lượng trung bình, tiền nào của nấy thôi", 0.50),
     ]
-    df_c = pd.DataFrame(curated_samples * 80, columns=["raw_text", "score"])
+    unaccented_curated = [(strip_accents(text), score) for text, score in curated_samples]
+    df_c = pd.DataFrame(curated_samples * 80 + unaccented_curated * 40, columns=["raw_text", "score"])
     df_c["clean_text"] = df_c["raw_text"].apply(clean_text)
-    df_c["sample_weight"] = df_c["score"].apply(lambda s: 2.5 if 0.40 < s < 0.60 else 1.5)
+    df_c["sample_weight"] = df_c["score"].apply(lambda s: 4.5 if 0.40 < s < 0.60 else 1.5)
     return df_c["clean_text"], df_c["score"], df_c["sample_weight"]

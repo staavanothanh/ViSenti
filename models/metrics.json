@@ -1,50 +1,56 @@
 {
   "mode": "calibrated_continuous",
-  "best_model": "LogisticRegression",
-  "mae": 0.1309,
-  "rmse": 0.2238,
-  "r2": 0.7309,
-  "band_accuracy": 0.8287,
-  "weighted_f1": 0.8386,
+  "best_model": "SoftVotingEnsemble",
+  "mae": 0.1322,
+  "rmse": 0.2218,
+  "r2": 0.735,
+  "band_accuracy": 0.8326,
+  "weighted_f1": 0.8381,
+  "unaccented_eval": {
+    "partial_accent_band_acc": 0.8145,
+    "partial_accent_mae": 0.1458,
+    "unaccented_band_acc": 0.7989,
+    "unaccented_mae": 0.1582
+  },
   "thresholds": {
     "neutral_low": 0.4,
     "neutral_high": 0.6
   },
   "comparison": {
     "CalibratedLinearSVC": {
-      "mae": 0.1481,
-      "rmse": 0.2233,
-      "r2": 0.7322,
-      "band_accuracy": 0.8216,
-      "weighted_f1": 0.8276
+      "mae": 0.146,
+      "rmse": 0.2231,
+      "r2": 0.732,
+      "band_accuracy": 0.8238,
+      "weighted_f1": 0.8287
     },
     "LogisticRegression": {
-      "mae": 0.1309,
-      "rmse": 0.2238,
-      "r2": 0.7309,
-      "band_accuracy": 0.8287,
-      "weighted_f1": 0.8386
+      "mae": 0.1292,
+      "rmse": 0.2282,
+      "r2": 0.7194,
+      "band_accuracy": 0.8284,
+      "weighted_f1": 0.8359
     },
     "SoftVotingEnsemble": {
-      "mae": 0.1389,
-      "rmse": 0.2199,
-      "r2": 0.7404,
-      "band_accuracy": 0.8284,
-      "weighted_f1": 0.8341
+      "mae": 0.1322,
+      "rmse": 0.2218,
+      "r2": 0.735,
+      "band_accuracy": 0.8326,
+      "weighted_f1": 0.8381
     },
     "RidgeDistill": {
-      "mae": 0.1581,
-      "rmse": 0.2272,
+      "mae": 0.1573,
+      "rmse": 0.2269,
       "r2": 0.7227,
-      "band_accuracy": 0.7938,
-      "weighted_f1": 0.818
+      "band_accuracy": 0.7924,
+      "weighted_f1": 0.8165
     },
     "HuberSGDDistill": {
-      "mae": 0.2112,
-      "rmse": 0.2867,
-      "r2": 0.5584,
-      "band_accuracy": 0.717,
-      "weighted_f1": 0.7489
+      "mae": 0.1994,
+      "rmse": 0.2755,
+      "r2": 0.5913,
+      "band_accuracy": 0.7331,
+      "weighted_f1": 0.763
     }
   },
   "data_stats": {
@@ -64,16 +70,17 @@
     "electronics_group_raw": 56081,
     "social_food_group_raw": 30988,
     "total_before_clean": 143359,
-    "total_after_clean": 141126,
-    "positive_count": 78257,
-    "neutral_count": 9566,
-    "negative_count": 53303,
+    "total_after_clean": 141110,
+    "positive_count": 78249,
+    "neutral_count": 9559,
+    "negative_count": 53302,
     "distilled_from": "5CD-AI/Vietnamese-Sentiment-visobert + Qwen2.5-7B-Instruct",
-    "teacher_relabelled_count": 26903,
+    "teacher_relabelled_count": 26898,
     "llm_distill_samples": 19998,
-    "curated_train_boost": 1920
+    "unaccented_aug_samples": 33866,
+    "curated_train_boost": 2880
   },
-  "model_size_mb": 3.37,
-  "train_samples": 114820,
-  "test_samples": 28226
+  "model_size_mb": 10.23,
+  "train_samples": 149634,
+  "test_samples": 28222
 }

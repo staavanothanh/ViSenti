@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from src.config import DRIFT_LOG_PATH, NEUTRAL_HIGH, NEUTRAL_LOW, OOV_WARNING_THRESHOLD
+from src.preprocessing import strip_accents
 
 
 class DriftMonitor:
@@ -17,7 +18,7 @@ class DriftMonitor:
         log_path: Path = DRIFT_LOG_PATH,
     ):
         self.log_path = Path(log_path)
-        self.vocab = self._extract_vocabulary(pipeline)
+        self.vocab, self.unaccented_vocab = self._extract_vocabularies(pipeline)
         data_stats = (metrics or {}).get("data_stats", {})
         pos = data_stats.get("positive_count", 0)
         neu = data_stats.get("neutral_count", 0)
@@ -25,22 +26,30 @@ class DriftMonitor:
         self.baseline_avg_score = round((pos + 0.5 * neu) / total, 3) if total else 0.5
 
     @staticmethod
-    def _extract_vocabulary(pipeline) -> set[str]:
+    def _extract_vocabularies(pipeline) -> tuple[set[str], set[str]]:
+        word_vocab: set[str] = set()
+        unaccented_vocab: set[str] = set()
         try:
             features = pipeline.named_steps.get("features")
             if features is not None:
                 for name, trans in features.transformer_list:
                     if name == "word_tfidf" and hasattr(trans, "vocabulary_"):
-                        return set(trans.vocabulary_.keys())
+                        word_vocab = set(trans.vocabulary_.keys())
+                    elif name == "unaccented_tfidf" and hasattr(trans, "vocabulary_"):
+                        unaccented_vocab = set(trans.vocabulary_.keys())
         except Exception:
             pass
-        return set()
+        return word_vocab, unaccented_vocab
 
     def compute_oov_rate(self, cleaned_text: str) -> float:
         tokens = cleaned_text.split()
-        if not tokens or not self.vocab:
+        if not tokens or (not self.vocab and not self.unaccented_vocab):
             return 0.0
-        unseen = sum(1 for tok in tokens if tok not in self.vocab)
+        unseen = sum(
+            1
+            for tok in tokens
+            if (tok not in self.vocab) and (strip_accents(tok) not in self.unaccented_vocab)
+        )
         return round(unseen / len(tokens), 3)
 
     def record(self, cleaned_text: str, score: float, label: int) -> dict:

@@ -51,6 +51,7 @@
     html {
       scroll-behavior: smooth;
       background: #000000;
+      color-scheme: dark;
     }
 
     body {
@@ -432,6 +433,7 @@
       width: 100%;
       min-height: 92px;
       max-height: 200px;
+      padding-right: 6px;
       resize: none;
       background: transparent;
       border: 0;
@@ -440,6 +442,26 @@
       font-family: var(--font-sans);
       font-size: 14px;
       line-height: 1.55;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.20) transparent;
+    }
+
+    .composer textarea::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .composer textarea::-webkit-scrollbar-track {
+      background: transparent;
+      margin: 4px 0;
+    }
+
+    .composer textarea::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+    }
+
+    .composer textarea::-webkit-scrollbar-thumb:hover {
+      background: rgba(56, 189, 248, 0.45);
     }
 
     .composer textarea::placeholder {
@@ -1592,11 +1614,11 @@
 
         <div class="philosophy-copy" data-reveal>
           <div class="copy-block">
-            <div class="copy-block__label">01 • FeatureUnion 3 tầng &amp; SentencePiece Subword</div>
+            <div class="copy-block__label">01 • FeatureUnion 4 nhánh &amp; SentencePiece Subword</div>
             <p>
-              Ghép song song <strong>Word N-gram (1-3)</strong>, <strong>Char N-gram (3-5)</strong> và
-              <strong>SentencePiece Unigram (8,000 subwords)</strong> nhúng trực tiếp trong Joblib.
-              Các từ lóng Gen Z, lỗi chính tả và từ tiếng Anh chêm vào được tách thành mảnh có nghĩa để giảm tỷ lệ OOV.
+              Ghép song song <strong>Word N-gram (1-3)</strong>, <strong>Char N-gram (3-5)</strong>,
+              <strong>SentencePiece Unigram (8,000 subwords)</strong> và <strong>Unaccented Dual-View N-gram (1-3)</strong>
+              nhúng trực tiếp trong Joblib. Xử lý mượt cả từ lóng Gen Z, chêm tiếng Anh lẫn câu không dấu hoặc nửa dấu.
             </p>
           </div>
           <div class="hairline-div"></div>

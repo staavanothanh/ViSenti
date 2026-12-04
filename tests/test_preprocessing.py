@@ -2,7 +2,7 @@
 
 import unittest
 
-from src.preprocessing import clean_text
+from src.preprocessing import clean_text, strip_accents, strip_partial_accents
 
 
 class TestPreprocessing(unittest.TestCase):
@@ -24,6 +24,14 @@ class TestPreprocessing(unittest.TestCase):
         self.assertEqual(clean_text(""), "")
         self.assertEqual(clean_text("   !!!   "), "")
         self.assertEqual(clean_text(None), "")
+
+    def test_accent_stripping_and_unaccented_teencode(self):
+        self.assertEqual(strip_accents("Đẹp xuất sắc luôn á"), "Dep xuat sac luon a")
+        partial = strip_partial_accents("Sản phẩm đẹp xuất sắc luôn", ratio=0.5)
+        self.assertNotEqual(partial, "Sản phẩm đẹp xuất sắc luôn")
+        self.assertEqual(strip_accents(partial), "San pham dep xuat sac luon")
+        self.assertEqual(clean_text("khong dep lam"), "không_dep lam")
+        self.assertEqual(clean_text("mn bthg"), "mọi người bình thường")
 
 
 if __name__ == "__main__":
